@@ -5,6 +5,7 @@ export default function BackButton({backToCities=false}) {
   const navigate = useNavigate();
   return (
     <Button
+      className="!text-[#fafad2] relative top-2"
       type="back"
       onClick={(e) => {
         e.preventDefault();
