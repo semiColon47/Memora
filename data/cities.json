@@ -1,0 +1,17 @@
+{
+  "cities": [
+    {
+      "cityName": "Khairagarh",
+      "country": "India",
+      "emoji": "🇮🇳",
+      "date": "2026-11-09T15:43:43.820Z",
+      "notes": "",
+      "position": {
+        "lat": 26.97226152585404,
+        "lng": 77.72415161132814
+      },
+      "id": "KQaj_UUEX3Y"
+    }
+  ],
+  "$schema": "./node_modules/json-server/schema.json"
+}
