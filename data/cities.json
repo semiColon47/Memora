@@ -1,29 +1,4 @@
 {
-  "cities": [
-    {
-      "cityName": "Khairagarh",
-      "country": "India",
-      "emoji": "🇮🇳",
-      "date": "2026-11-09T15:43:43.820Z",
-      "notes": "",
-      "position": {
-        "lat": 26.97226152585404,
-        "lng": 77.72415161132814
-      },
-      "id": "KQaj_UUEX3Y"
-    },
-    {
-      "cityName": "Agra",
-      "country": "India",
-      "emoji": "🇮🇳",
-      "date": "2026-11-10T15:43:09.033Z",
-      "notes": "",
-      "position": {
-        "lat": 27.1618079465197,
-        "lng": 77.94662475585939
-      },
-      "id": "f7PZlM_Mwqk"
-    }
-  ],
+  "cities": [],
   "$schema": "./node_modules/json-server/schema.json"
 }
