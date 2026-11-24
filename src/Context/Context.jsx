@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useReducer } from "react";
 
 const Context = createContext();
 
-const BASE_URL = "http://localhost:9000";
+const BASE_URL = "http://localhost:5000/api";
 
 const initialState = {
   cities: [],
@@ -77,7 +77,7 @@ function CitiesProvider({ children }) {
           throw new Error("Failed to load cities");
         }
         const data = await response.json();
-        dispatch({ type: "cities/loaded", payload: data });
+        dispatch({ type: "cities/loaded", payload: data.database });
       } catch (error) {
         dispatch({ type: "rejected", payload: error.message });
       } finally {

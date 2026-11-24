@@ -31,6 +31,7 @@ function Form() {
   const { mapLat, mapLng } = useUrlPosition();
 
   useEffect(() => {
+    if (!mapLat && !mapLng) return;
     async function fetchCityData() {
       try {
         setGeocodingError("");
@@ -68,7 +69,7 @@ function Form() {
     <form className={styles.form}>
       <div className={styles.row}>
         <label htmlFor="cityName">City name</label>
-        <input
+        <input required
           id="cityName"
           onChange={(e) => setCityName(e.target.value)}
           value={cityName}
@@ -99,7 +100,7 @@ function Form() {
         <Button
           type="primary"
           onClick={async () => {
-            createCity({
+            await createCity({
               cityName,
               country,
               emoji,
