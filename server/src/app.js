@@ -50,10 +50,10 @@ app.get("/api/cities/:id", async (req, res) => {
         message: "No such city found!",
       });
     }
+    const city = getOneCity.rows[0];
     res.status(200).json({
       message: "Selected city found!",
-      database: getOneCity.rows.map((city) => {
-        return {
+      database: {
           id: city.id,
           cityName: city.city_name,
           country: city.country,
@@ -64,8 +64,7 @@ app.get("/api/cities/:id", async (req, res) => {
             lat: city.latitude,
             lng: city.longitude,
           },
-        };
-      }),
+        },
     });
   } catch (error) {
     console.error("failed to fetch city", error.message);
@@ -79,28 +78,104 @@ app.get("/api/cities/:id", async (req, res) => {
 app.post("/api/cities", async (req, res) => {
   try {
     const body = req.body;
-    if(!body || typeof body !== 'object' || Object.keys(body).length === 0 || Array.isArray(body)){
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Object.keys(body).length === 0 ||
+      Array.isArray(body)
+    ) {
       return res.status(400).json({
-        message: "please provide city details."
-      })
+        message: "please provide city details.",
+      });
     }
-    
-    const { cityName, country, emoji, date, notes, position } = body;
-    const latitude = position?.lat;
-    const longitude = position?.lng;
 
-    if(typeof cityName !== 'string' || !cityName.trim() || typeof country !== 'string' || !country.trim()){
-      res.status(400).json({
-        message:"Please provide valid city name and country name."
-      })
+    const { cityName, country, emoji, date, notes, position } = body;
+
+    if (
+      typeof cityName !== "string" ||
+      !cityName.trim() ||
+      typeof country !== "string" ||
+      !country.trim()
+    ) {
+      return res.status(400).json({
+        message: "Please provide valid city name and country name.",
+      });
     }
+    if (emoji !== null && emoji !== undefined && typeof emoji !== "string") {
+      return res.status(400).json({
+        message: "Not valid!",
+      });
+    }
+    if (notes !== null && notes !== undefined && typeof notes !== "string") {
+      return res.status(400).json({
+        message: "Not valid!",
+      });
+    }
+    if (!position || typeof position !== "object" || Array.isArray(position)) {
+      return res.status(400).json({
+        message: "Invalid position.",
+      });
+    }
+
+    const latitude = position.lat;
+    const longitude = position.lng;
+
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+      return res.status(400).json({
+        message: "Invalid latitude.",
+      });
+    }
+
+    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      return res.status(400).json({
+        message: "Invalid longitude.",
+      });
+    }
+
+    if (date !== null && date !== undefined) {
+      if (!date || typeof date !== "string") {
+        return res.status(400).json({
+          message: "invalid date",
+        });
+      }
+
+      // using regex
+      const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+      if (!datePattern.test(date)) {
+        return res.status(400).json({
+          message: "Invalid date format.",
+        });
+      }
+      const checkDate = new Date(`${date}T00:00:00.000Z`);
+      if (
+        Number.isNaN(checkDate.getTime()) ||
+        checkDate.toISOString().slice(0, 10) !== date
+      ) {
+        return res.status(400).json({
+          message: "Invalid calendar date.",
+        });
+      }
+    }
+
     const posting = await pool.query(
-      `insert into cities (cityName, country, emoji, date, notes, latitude, longitude) values($1, $2, $3, $4, $5, $6, $7) returning *`,
+      `insert into cities (city_name, country, emoji, date, notes, latitude, longitude) values($1, $2, $3, $4, $5, $6, $7) returning *`,
       [cityName, country, emoji, date, notes, latitude, longitude],
     );
+    const city = posting.rows[0];
     res.status(201).json({
       message: "city created successfully!",
-      city: posting.rows[0],
+      database: {
+        id: city.id,
+        cityName: city.city_name,
+        country: city.country,
+        emoji: city.emoji,
+        date: city.date,
+        notes: city.notes,
+        position: {
+          lat: city.latitude,
+          lng: city.longitude,
+        },
+      },
     });
   } catch (error) {
     console.error(`city item creation failed: ${error.message}`);
@@ -114,14 +189,35 @@ app.post("/api/cities", async (req, res) => {
 app.patch("/api/cities/:id", async (req, res) => {
   try {
     const body = req.body || {};
-
     const id = req.params.id;
     const hasDate = Object.hasOwn(body, "date");
     const hasNotes = Object.hasOwn(body, "notes");
     if (!hasDate && !hasNotes) {
       return res.status(400).json({
-        message: "Please provide dates or notes to update.",
+        message: "Nothing to update.",
       });
+    }
+    if(hasNotes && typeof body.notes !== 'string' && body.notes !== null){
+      return res.status(400).json({
+        message: "invalid notes"
+      })
+    }
+    if(hasDate && body.date !== null){
+      const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+      if(!datePattern.test(body.date)){
+        return res.status(400).json({
+          message: "invalid date"
+        })
+      }
+      const datePatternCheck = new Date(`${body.date}T00:00:00.000Z`);
+      if (
+        Number.isNaN(datePatternCheck.getTime()) ||
+        datePatternCheck.toISOString().slice(0, 10) !== body.date
+      ) {
+        return res.status(400).json({
+          message: "Invalid calendar date.",
+        });
+      }
     }
 
     const updating = await pool.query(
