@@ -8,27 +8,30 @@ const pool = require("./db");
 //middleware - used to read body, send from frontend(json)/postman(body-raw-json) as a post request
 app.use(express.json());
 
+//mapper
+function formatCity(city) {
+  return {
+    id: city.id,
+    cityName: city.city_name,
+    country: city.country,
+    emoji: city.emoji,
+    date: city.date,
+    notes: city.notes,
+    position : {
+      lat: city.latitude,
+      lng: city.longitude
+    }
+  };
+}
+
 // get
 app.get("/api/cities", async (req, res) => {
   try {
     const result = await pool.query("SELECT * from cities;");
-    const mapedResult = result.rows.map((city) => {
-      return {
-        id: city.id,
-        cityName: city.city_name,
-        country: city.country,
-        emoji: city.emoji,
-        date: city.date,
-        notes: city.notes,
-        position: {
-          lat: city.latitude,
-          lng: city.longitude,
-        },
-      };
-    });
+    const mapedResult = result.rows.map(formatCity);
     res.status(200).json({
       message: "Cities fetched successfully!",
-      database: mapedResult,
+      cities: mapedResult,
     });
   } catch (error) {
     console.error("Database connection error:", error.message);
@@ -41,7 +44,12 @@ app.get("/api/cities", async (req, res) => {
 
 app.get("/api/cities/:id", async (req, res) => {
   try {
-    const id = req.params.id;
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        message: "invalid city id.",
+      });
+    }
     const getOneCity = await pool.query(`select * from cities where id = $1`, [
       id,
     ]);
@@ -53,18 +61,7 @@ app.get("/api/cities/:id", async (req, res) => {
     const city = getOneCity.rows[0];
     res.status(200).json({
       message: "Selected city found!",
-      database: {
-          id: city.id,
-          cityName: city.city_name,
-          country: city.country,
-          emoji: city.emoji,
-          date: city.date,
-          notes: city.notes,
-          position: {
-            lat: city.latitude,
-            lng: city.longitude,
-          },
-        },
+      city: formatCity(city),
     });
   } catch (error) {
     console.error("failed to fetch city", error.message);
@@ -164,18 +161,7 @@ app.post("/api/cities", async (req, res) => {
     const city = posting.rows[0];
     res.status(201).json({
       message: "city created successfully!",
-      database: {
-        id: city.id,
-        cityName: city.city_name,
-        country: city.country,
-        emoji: city.emoji,
-        date: city.date,
-        notes: city.notes,
-        position: {
-          lat: city.latitude,
-          lng: city.longitude,
-        },
-      },
+      city: formatCity(city),
     });
   } catch (error) {
     console.error(`city item creation failed: ${error.message}`);
@@ -188,8 +174,23 @@ app.post("/api/cities", async (req, res) => {
 // update
 app.patch("/api/cities/:id", async (req, res) => {
   try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        message: "invalid city id.",
+      });
+    }
     const body = req.body || {};
-    const id = req.params.id;
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      Object.keys(body).length === 0
+    ) {
+      return res.status(400).json({
+        message: "invalid post",
+      });
+    }
     const hasDate = Object.hasOwn(body, "date");
     const hasNotes = Object.hasOwn(body, "notes");
     if (!hasDate && !hasNotes) {
@@ -197,17 +198,17 @@ app.patch("/api/cities/:id", async (req, res) => {
         message: "Nothing to update.",
       });
     }
-    if(hasNotes && typeof body.notes !== 'string' && body.notes !== null){
+    if (hasNotes && typeof body.notes !== "string" && body.notes !== null) {
       return res.status(400).json({
-        message: "invalid notes"
-      })
+        message: "invalid notes",
+      });
     }
-    if(hasDate && body.date !== null){
+    if (hasDate && body.date !== null) {
       const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-      if(!datePattern.test(body.date)){
+      if (!datePattern.test(body.date)) {
         return res.status(400).json({
-          message: "invalid date"
-        })
+          message: "invalid date",
+        });
       }
       const datePatternCheck = new Date(`${body.date}T00:00:00.000Z`);
       if (
@@ -233,7 +234,7 @@ app.patch("/api/cities/:id", async (req, res) => {
 
     res.status(200).json({
       message: "Value update successfully!",
-      city: updating.rows[0],
+      city: formatCity(updating.rows[0]),
     });
   } catch (error) {
     console.error("city update failed!", error.message);
@@ -245,10 +246,15 @@ app.patch("/api/cities/:id", async (req, res) => {
 
 app.delete("/api/cities/:id", async (req, res) => {
   try {
-    const cityToBeDel = req.params.id;
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        message: "invalid city id.",
+      });
+    }
     const deleting = await pool.query(
       "delete from cities where id = $1 returning*",
-      [cityToBeDel],
+      [id],
     );
     if (deleting.rowCount === 0) {
       return res.status(404).json({
@@ -257,7 +263,7 @@ app.delete("/api/cities/:id", async (req, res) => {
     }
     res.status(200).json({
       message: "city deleted successfully.",
-      deletedCity: deleting.rows[0],
+      deletedCity: formatCity(deleting.rows[0]),
     });
   } catch (error) {
     console.error("failed to delete city!", error.message);
