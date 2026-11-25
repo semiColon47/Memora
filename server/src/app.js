@@ -244,6 +244,8 @@ app.patch("/api/cities/:id", async (req, res) => {
   }
 });
 
+
+//delete
 app.delete("/api/cities/:id", async (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -253,7 +255,7 @@ app.delete("/api/cities/:id", async (req, res) => {
       });
     }
     const deleting = await pool.query(
-      "delete from cities where id = $1 returning*",
+      "delete from cities where id = $1",
       [id],
     );
     if (deleting.rowCount === 0) {
@@ -263,7 +265,6 @@ app.delete("/api/cities/:id", async (req, res) => {
     }
     res.status(200).json({
       message: "city deleted successfully.",
-      deletedCity: formatCity(deleting.rows[0]),
     });
   } catch (error) {
     console.error("failed to delete city!", error.message);

@@ -9,6 +9,7 @@ const initialState = {
   isLoading: false,
   currentCity: {},
   error: null,
+  successMessage: null
 };
 
 function reducer(state, action) {
@@ -56,13 +57,15 @@ function reducer(state, action) {
       };
     case "clearError":
       return { ...state, error: null };
-    default:
+    case "deleteSuccess":
+      return {...state, successMessage: action.payload}
+      default:
       throw new Error("Unknown action type");
   }
 }
 
 function CitiesProvider({ children }) {
-  const [{ cities, isLoading, currentCity, error }, dispatch] = useReducer(
+  const [{ cities, isLoading, currentCity, error,successMessage }, dispatch] = useReducer(
     reducer,
     initialState,
   );
@@ -77,7 +80,7 @@ function CitiesProvider({ children }) {
           throw new Error("Failed to load cities");
         }
         const data = await response.json();
-        dispatch({ type: "cities/loaded", payload: data.database });
+        dispatch({ type: "cities/loaded", payload: data.cities });
       } catch (error) {
         dispatch({ type: "rejected", payload: error.message });
       } finally {
@@ -97,7 +100,7 @@ function CitiesProvider({ children }) {
         throw new Error("failed to load city");
       }
       const data = await response.json();
-      dispatch({ type: "city/loaded", payload: data });
+      dispatch({ type: "city/loaded", payload: data.city });
     } catch (error) {
       dispatch({ type: "rejected", payload: error.message });
     } finally {
@@ -119,7 +122,7 @@ function CitiesProvider({ children }) {
         throw new Error("City not created!");
       }
       const data = await response.json();
-      dispatch({ type: "city/created", payload: data });
+      dispatch({ type: "city/created", payload: data.city });
     } catch (error) {
       dispatch({ type: "rejected", payload: error.message });
     } finally {
@@ -129,6 +132,7 @@ function CitiesProvider({ children }) {
 
   async function deleteCity(id) {
     dispatch({ type: "clearError" });
+    dispatch({ type: "loading" });
     try {
       const response = await fetch(`${BASE_URL}/cities/${id}`, {
         method: "DELETE",
@@ -136,7 +140,9 @@ function CitiesProvider({ children }) {
       if (!response.ok) {
         throw new Error("Failed to delete city");
       }
+      const data = await response.json();
       dispatch({ type: "city/deleted", payload: id });
+      dispatch({type: "deleteSuccess", payload: data.message})
     } catch (error) {
       dispatch({ type: "rejected", payload: error.message });
     } finally {
