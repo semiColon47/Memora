@@ -1,35 +1,68 @@
+
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../Context/FakeAuthContext";
-import styles from "./User.module.css";
-
-
+import { Button } from "./ui/button";
+import { LogOut } from "lucide-react";
 
 function User() {
-  const {user, logout} = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   function handleClick() {
     logout();
-    navigate("/")
+    navigate("/");
   }
 
   return (
-    <div className={styles.user}>
-      <img src={user.avatar} alt={user.name} />
-      <span>Welcome, {user.name}</span>
-      <button onClick={handleClick}>Logout</button>
+    <div className="flex flex-col items-center gap-3">
+      <div
+        className="size-10 overflow-hidden rounded-full ring-2 ring-border"
+        title={user.name}
+      >
+        <img
+          src={user.avatar}
+          alt={user.name}
+          className="size-full object-cover"
+        />
+      </div>
+
+      <Button
+        variant="ghost"
+        size="icon"
+        title="Logout"
+        aria-label="Logout"
+        onClick={handleClick}
+        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+      >
+        <LogOut className="size-5" />
+      </Button>
     </div>
   );
 }
 
 export default User;
 
-/*
-CHALLENGE
 
-1) Add `AuthProvider` to `App.jsx`
-2) In the `Login.jsx` page, call `login()` from context
-3) Inside an effect, check whether `isAuthenticated === true`. If so, programatically navigate to `/app`
-4) In `User.js`, read and display logged in user from context (`user` object). Then include this component in `AppLayout.js`
-5) Handle logout button by calling `logout()` and navigating back to `/`
-*/
+
+
+// import { useNavigate } from "react-router-dom";
+// import { useAuth } from "../Context/FakeAuthContext";
+// import styles from "./User.module.css";
+
+// function User() {
+//   const {user, logout} = useAuth();
+//   const navigate = useNavigate();
+//   function handleClick() {
+//     logout();
+//     navigate("/")
+//   }
+//   return (
+//     <div className={styles.user}>
+//       <img src={user.avatar} alt={user.name} />
+//       <span>Welcome, {user.name}</span>
+//       <button onClick={handleClick}>Logout</button>
+//     </div>
+//   );
+// }
+// export default User;
+

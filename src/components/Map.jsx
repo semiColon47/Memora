@@ -1,4 +1,6 @@
-import styles from "./Map.module.css";
+import "./Map.module.css";
+import { Button } from "./ui/button";
+import { LocateFixed } from "lucide-react";
 import {
   MapContainer,
   TileLayer,
@@ -8,12 +10,10 @@ import {
   useMapEvents,
 } from "react-leaflet";
 import { useCities } from "../Context/Context";
-import { useNavigate} from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import Button from "./Button.jsx";
 import { useGeolocation } from "../hooks/useGeolocation.js";
 import { useUrlPosition } from "../hooks/useUrlPosition.js";
-
 
 export default function Map() {
   const {
@@ -22,12 +22,12 @@ export default function Map() {
     error,
     isLoading: isLoadingPosition,
   } = useGeolocation();
-  const {mapLat, mapLng, hasCoords} = useUrlPosition();
+  const { mapLat, mapLng, hasCoords } = useUrlPosition();
   const [mapPosition, setMapPostion] = useState([27, 78]);
   const { cities } = useCities();
 
   useEffect(() => {
-    console.log(mapLat, mapLng, hasCoords)
+    console.log(mapLat, mapLng, hasCoords);
     if (hasCoords) {
       setMapPostion([mapLat, mapLng]);
     }
@@ -39,12 +39,12 @@ export default function Map() {
     }
   }, [geoLocationPosition]);
   return (
-    <div className={styles.mapContainer}>
+    <div className="relative min-w-0 flex-1 overflow-hidden rounded-2xl">
       <MapContainer
         center={mapPosition}
         zoom={10}
         scrollWheelZoom={true}
-        className={styles.map}
+        className="h-full w-full"
       >
         <ChangeCenter position={mapPosition} />
         <DetectClick />
@@ -72,11 +72,14 @@ export default function Map() {
       </MapContainer>
       {error && <p>{error}</p>}
       <Button
-        className={styles.getLocation}
-        type="primary"
+        variant="default"
+        size="lg"
+        className="absolute bottom-6 left-1/2 z-[1000] -translate-x-1/2 gap-2 rounded-full shadow-lg"
         onClick={getPosition}
+        disabled={isLoadingPosition}
       >
-        {isLoadingPosition ? "Loading..." : "Get my location"}
+        <LocateFixed className="size-4" />
+        {isLoadingPosition ? "Locating..." : "My location"}
       </Button>
     </div>
   );

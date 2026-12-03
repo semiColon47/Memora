@@ -8,12 +8,18 @@ const initialState = {
   cities: [],
   isLoading: false,
   currentCity: {},
+  selectedCountry: null,
   error: null,
-  successMessage: null
+  successMessage: null,
 };
 
 function reducer(state, action) {
   switch (action.type) {
+    case "country/selected":
+      return {
+        ...state,
+        selectedCountry: action.payload,
+      };
     case "loading":
       return {
         ...state,
@@ -41,14 +47,14 @@ function reducer(state, action) {
       return {
         ...state,
         cities: state.cities.filter((city) => city.id !== action.payload),
-        currentCity: {}
+        currentCity: {},
       };
     case "city/created":
       return {
         ...state,
         cities: [...state.cities, action.payload],
         error: null,
-        currentCity: action.payload
+        currentCity: action.payload,
       };
     case "rejected":
       return {
@@ -58,17 +64,31 @@ function reducer(state, action) {
     case "clearError":
       return { ...state, error: null };
     case "deleteSuccess":
-      return {...state, successMessage: action.payload}
-      default:
+      return { ...state, successMessage: action.payload };
+    case "city/updated":
+      return {
+        ...state,
+        currentCity:
+          state.currentCity.id === action.payload.id
+            ? { ...state.currentCity, ...action.payload.updatedData }
+            : state.currentCity,
+        cities: state.cities.map((city) =>
+          city.id === action.payload.id
+            ? { ...city, ...action.payload.updatedData }
+            : city,
+        ),
+        error: null,
+      };
+    default:
       throw new Error("Unknown action type");
   }
 }
 
 function CitiesProvider({ children }) {
-  const [{ cities, isLoading, currentCity, error,successMessage }, dispatch] = useReducer(
-    reducer,
-    initialState,
-  );
+  const [
+    { cities, isLoading, currentCity, selectedCountry, error, successMessage },
+    dispatch,
+  ] = useReducer(reducer, initialState);
 
   useEffect(() => {
     async function getCities() {
@@ -91,7 +111,7 @@ function CitiesProvider({ children }) {
   }, []);
 
   async function setCity(id) {
-    if(Number(id)===currentCity.id) return;
+    if (Number(id) === currentCity.id) return;
     dispatch({ type: "clearError" });
     dispatch({ type: "loading" });
     try {
@@ -108,8 +128,14 @@ function CitiesProvider({ children }) {
     }
   }
 
+  function selectCountry(country) {
+    dispatch({ type: "country/selected", payload: country });
+  }
+
+  //create
   async function createCity(newCity) {
     dispatch({ type: "clearError" });
+    dispatch({ type: "loading" });
     try {
       const response = await fetch(`${BASE_URL}/cities/`, {
         method: "POST",
@@ -123,13 +149,16 @@ function CitiesProvider({ children }) {
       }
       const data = await response.json();
       dispatch({ type: "city/created", payload: data.city });
+      return true;
     } catch (error) {
       dispatch({ type: "rejected", payload: error.message });
+      return false;
     } finally {
       dispatch({ type: "loading-finished" });
     }
   }
 
+  //delete
   async function deleteCity(id) {
     dispatch({ type: "clearError" });
     dispatch({ type: "loading" });
@@ -142,7 +171,7 @@ function CitiesProvider({ children }) {
       }
       const data = await response.json();
       dispatch({ type: "city/deleted", payload: id });
-      dispatch({type: "deleteSuccess", payload: data.message})
+      dispatch({ type: "deleteSuccess", payload: data.message });
     } catch (error) {
       dispatch({ type: "rejected", payload: error.message });
     } finally {
@@ -150,15 +179,57 @@ function CitiesProvider({ children }) {
     }
   }
 
+  //update
+  // update
+async function updateCity(id, updatedData) {
+  dispatch({ type: "clearError" });
+
+  try {
+    const response = await fetch(`${BASE_URL}/cities/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(updatedData),
+    });
+
+    const data = await response.json();
+
+    console.log("PATCH status:", response.status);
+    console.log("PATCH response:", data);
+
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to update city");
+    }
+
+    dispatch({
+      type: "city/updated",
+      payload: {
+        id: Number(id),
+        updatedData,
+      },
+    });
+
+    return true;
+  } catch (error) {
+    console.error("PATCH error:", error);
+    dispatch({ type: "rejected", payload: error.message });
+    return false;
+  }
+}
+
   return (
     <Context.Provider
       value={{
         cities,
         isLoading,
         currentCity,
+        selectedCountry,
+        selectCountry,
         setCity,
         createCity,
         deleteCity,
+        updateCity,
         error,
       }}
     >

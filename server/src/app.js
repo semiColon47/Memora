@@ -1,9 +1,13 @@
 //create server
 const express = require("express");
+//require cors for connecting ports of frontend to backend
+const cors = require("cors");
 const app = express();
 
 // pool
 const pool = require("./db");
+
+app.use(cors());
 
 //middleware - used to read body, send from frontend(json)/postman(body-raw-json) as a post request
 app.use(express.json());
@@ -263,7 +267,7 @@ app.delete("/api/cities/:id", async (req, res) => {
         message: "No such city is in the list",
       });
     }
-    res.status(200).json({
+    return res.status(200).json({
       message: "city deleted successfully.",
     });
   } catch (error) {

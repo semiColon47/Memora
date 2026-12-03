@@ -1,18 +1,18 @@
-import styles from "./Sidebar.module.css"
-import { Outlet } from "react-router-dom";
+
 import Logo from "./Logo";
 import AppNav from "./AppNav";
+import User from "./User";
+
 export default function Sidebar() {
   return (
-    <div className={styles.sidebar}>
-      <Logo />
+    <aside className="flex w-[76px] shrink-0 flex-col items-center rounded-2xl border bg-card py-5 shadow-sm">
+      <Logo compact />
+
       <AppNav />
-      <Outlet />
-      <footer className={styles.footer}>
-        <p className={styles.copyright}>
-          &copy; Copyright {new Date().getFullYear()} by WorldWise Inc.
-        </p>
-      </footer>
-    </div>
-  )
+
+      <div className="mt-auto">
+        <User />
+      </div>
+    </aside>
+  );
 }

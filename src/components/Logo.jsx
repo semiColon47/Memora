@@ -1,7 +1,10 @@
-import styles from "./Logo.module.css";
-
-function Logo() {
-  return <img src="/icon.png" alt="WorldWise logo" className={styles.logo} />;
+function Logo({ compact = false }) {
+  return (
+    <span className="text-2xl font-bold tracking-tight text-foreground">
+      {compact ? "m" : "memora"}
+      <span className="ml-0.5 text-primary">.</span>
+    </span>
+  );
 }
 
 export default Logo;
