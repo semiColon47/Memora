@@ -1,16 +1,43 @@
-//create server
 const express = require("express");
-//require cors for connecting ports of frontend to backend
 const cors = require("cors");
+const session = require("express-session");
+const { RedisStore } = require("connect-redis");
+const redisClient = require("../config/redis");
 const app = express();
-
-// pool
 const pool = require("./db");
 
-app.use(cors());
 
-//middleware - used to read body, send from frontend(json)/postman(body-raw-json) as a post request
+/////////////////////////////////////////////////////////////////////
+//this assume your react frontend runs at the given localhost:5173
+app.use(
+  cors({
+    origin: "http://localhost:5173",
+    credentials: true,
+  }),
+);
+
 app.use(express.json());
+
+app.use(     // app.use() registers session middleware in express   
+  session({   // app.use(session({...})) creates session middleware
+    store: new RedisStore({ // this tells session middleware:
+      client: redisClient,             // use redis to store sessions
+      prefix: "memora:sess:",          // give their redis keys the prefix memora:sess
+    }),
+    secret: process.env.SESSION_SECRET,  // helps sign the session cookie, it does not encrypt session data in redis
+    resave: false, // Don't save a session again if it hasn't changed.
+    saveUninitialized: false, // Don't store sessions that haven't been modified.
+    cookie: {
+      httpOnly: true, // JavaScript running in the browser cannot directly read the session cookie.
+      secure: false, // for local HTTP development
+      sameSite: "lax",
+      maxAge: 1000 * 60 * 60 * 24 * 7,
+    },
+  }),
+);
+/////////////////////////////////////////////////////////////////
+
+
 
 //mapper
 function formatCity(city) {
@@ -277,5 +304,17 @@ app.delete("/api/cities/:id", async (req, res) => {
     });
   }
 });
+
+
+app.get('/api/session-test',(req, res) =>{
+  req.session.testValue = "Changed Value!"
+
+  res.status(200).json({
+    message: "Session saved!",
+    sessionID: req.sessionID,
+    session: req.session,
+  });
+});
+
 
 module.exports = app;
