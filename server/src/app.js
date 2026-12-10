@@ -1,11 +1,20 @@
 const express = require("express");
 const cors = require("cors");
 const session = require("express-session");
+const multer = require("multer");
+const { uploadFile } = require("../services/storage.services");
 const { RedisStore } = require("connect-redis");
 const redisClient = require("../config/redis");
 const app = express();
 const pool = require("./db");
 const argon2 = require("argon2");
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 2 * 1024 * 1024, // Maximum 2 MB
+  },
+});
 
 /////////////////////////////////////////////////////////////////////
 //this assume your react frontend runs at the given localhost:5173
@@ -88,32 +97,48 @@ app.get("/api/auth/me", async (req, res) => {
 
 app.get("/api/cities", async (req, res) => {
   try {
-    const result = await pool.query("SELECT * from cities;");
-    const mapedResult = result.rows.map(formatCity);
-    res.status(200).json({
+    if (!req.session.userId) {
+      return res.status(401).json({
+        message: "Not authenticated.",
+      });
+    }
+
+    const result = await pool.query("SELECT * FROM cities WHERE user_id = $1", [
+      req.session.userId,
+    ]);
+
+    const mappedResult = result.rows.map(formatCity);
+
+    return res.status(200).json({
       message: "Cities fetched successfully!",
-      cities: mapedResult,
+      cities: mappedResult,
     });
   } catch (error) {
     console.error("Database connection error:", error.message);
 
-    res.status(500).json({
-      message: "Failed to fetch cities",
+    return res.status(500).json({
+      message: "Failed to fetch cities.",
     });
   }
 });
 
 app.get("/api/cities/:id", async (req, res) => {
   try {
+    if (!req.session.userId) {
+      return res.status(401).json({
+        message: "Not authenticated.",
+      });
+    }
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({
         message: "invalid city id.",
       });
     }
-    const getOneCity = await pool.query(`select * from cities where id = $1`, [
-      id,
-    ]);
+    const getOneCity = await pool.query(
+      "SELECT * FROM cities WHERE id = $1 AND user_id = $2",
+      [id, req.session.userId],
+    );
     if (getOneCity.rowCount === 0) {
       return res.status(404).json({
         message: "No such city found!",
@@ -284,25 +309,30 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 app.post("/api/auth/logout", (req, res) => {
-  req.session.destroy((err) => {    // HANDLES REDIS
-  
+  req.session.destroy((err) => {
+    // HANDLES REDIS
+
     if (err) {
       return res.status(500).json({
         message: "Could not log out.",
       });
     }
-    res.clearCookie("connect.sid",{
+    res.clearCookie("connect.sid", {
       path: "/",
-    });   // TELLS THE BROWSER TO REMOVE ITS COOKIE.
+    }); // TELLS THE BROWSER TO REMOVE ITS COOKIE.
     return res.status(200).json({
       message: "Logout successful!",
     });
-
   });
 });
 
 app.post("/api/cities", async (req, res) => {
   try {
+    if (!req.session.userId) {
+      return res.status(401).json({
+        message: "Not authenticated.",
+      });
+    }
     const body = req.body;
     if (
       !body ||
@@ -384,8 +414,20 @@ app.post("/api/cities", async (req, res) => {
     }
 
     const posting = await pool.query(
-      `insert into cities (city_name, country, emoji, date, notes, latitude, longitude) values($1, $2, $3, $4, $5, $6, $7) returning *`,
-      [cityName, country, emoji, date, notes, latitude, longitude],
+      `INSERT INTO cities 
+  (city_name, country, emoji, date, notes, latitude, longitude, user_id) 
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8) 
+  RETURNING *`,
+      [
+        cityName,
+        country,
+        emoji,
+        date,
+        notes,
+        latitude,
+        longitude,
+        req.session.userId,
+      ],
     );
     const city = posting.rows[0];
     res.status(201).json({
@@ -403,6 +445,12 @@ app.post("/api/cities", async (req, res) => {
 // update
 app.patch("/api/cities/:id", async (req, res) => {
   try {
+    if (!req.session.userId) {
+      return res.status(401).json({
+        message: "Not authenticated.",
+      });
+    }
+
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({
@@ -451,8 +499,12 @@ app.patch("/api/cities/:id", async (req, res) => {
     }
 
     const updating = await pool.query(
-      "update cities set date = case when $1 then $2 else date end, notes = case when $3 then $4 else notes end where id = $5 returning*;",
-      [hasDate, body.date, hasNotes, body.notes, id],
+      `UPDATE cities
+   SET date = CASE WHEN $1 THEN $2 ELSE date END,
+       notes = CASE WHEN $3 THEN $4 ELSE notes END
+   WHERE id = $5 AND user_id = $6
+   RETURNING *`,
+      [hasDate, body.date, hasNotes, body.notes, id, req.session.userId],
     );
 
     if (updating.rows.length === 0) {
@@ -476,13 +528,21 @@ app.patch("/api/cities/:id", async (req, res) => {
 //delete
 app.delete("/api/cities/:id", async (req, res) => {
   try {
+    if (!req.session.userId) {
+      return res.status(401).json({
+        message: "Not authenticated.",
+      });
+    }
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({
         message: "invalid city id.",
       });
     }
-    const deleting = await pool.query("delete from cities where id = $1", [id]);
+    const deleting = await pool.query(
+      "DELETE FROM cities WHERE id = $1 AND user_id = $2",
+      [id, req.session.userId],
+    );
     if (deleting.rowCount === 0) {
       return res.status(404).json({
         message: "No such city is in the list",
@@ -499,14 +559,68 @@ app.delete("/api/cities/:id", async (req, res) => {
   }
 });
 
-// app.get('/api/session-test',(req, res) =>{
-//   req.session.testValue = "Changed Value!"
 
-//   res.status(200).json({
-//     message: "Session saved!",
-//     sessionID: req.sessionID,
-//     session: req.session,
-//   });
-// });
+//post profile pic
+//The problem is that Multer processes the uploaded file before your authentication check runs.
+// We should authenticate the user first, then allow Multer to process the image.
+
+function requireAuth(req, res, next) {   // middleware - check authentication
+  if (!req.session.userId) {
+    return res.status(401).json({
+      message: "Not authenticated.",
+    });
+  }
+  next();
+}
+
+app.post("/api/profile/photo", requireAuth, upload.single("photo"), async (req, res) => {
+  try {
+
+    // 1. Check whether a file was uploaded
+    if (!req.file) {
+      return res.status(400).json({
+        message: "Please upload a profile photo.",
+      });
+    }
+
+    // 2. Allow only supported image formats
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(req.file.mimetype)) {
+      return res.status(400).json({
+        message: "Only JPG, PNG and WebP images are allowed.",
+      });
+    }
+
+    // 3. Generate a unique filename
+    const extension = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    }[req.file.mimetype];
+
+    const fileName = `profile-${req.session.userId}-${Date.now()}.${extension}`;
+
+    // 4. Upload image to ImageKit
+    const result = await uploadFile(req.file.buffer, fileName);
+
+    // 5. Send uploaded image details
+    return res.status(201).json({
+      message: "Profile photo uploaded successfully!",
+      photo: {
+        url: result.url,
+        fileId: result.fileId,
+        filePath: result.filePath,
+      },
+    });
+  } catch (error) {
+    console.error("Profile photo upload error:", error);
+
+    return res.status(500).json({
+      message: "Failed to upload profile photo.",
+    });
+  }
+});
+
 
 module.exports = app;

@@ -1,6 +1,6 @@
 
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../Context/FakeAuthContext";
+import { useAuth } from "../Context/AuthContext";
 import { Button } from "./ui/button";
 import { LogOut } from "lucide-react";
 

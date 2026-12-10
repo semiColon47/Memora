@@ -19,11 +19,6 @@ export default function PageNav() {
       </Link>
 
       <ul className="flex items-center gap-6 sm:gap-8">
-        <li>
-          <NavLink to="/" end className={navLinkClass}>
-            Home
-          </NavLink>
-        </li>
 
         <li>
           <Button

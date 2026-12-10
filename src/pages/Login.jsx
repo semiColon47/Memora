@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../Context/FakeAuthContext";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../Context/AuthContext";
 
 import PageNav from "../components/PageNav";
 import { Button } from "@/components/ui/button";
@@ -8,26 +8,30 @@ import { Button } from "@/components/ui/button";
 import { ArrowRight, Globe2, MapPin, LockKeyhole, Mail } from "lucide-react";
 
 export default function Login() {
-  const [email, setEmail] = useState("jack@example.com");
-  const [password, setPassword] = useState("qwerty");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const { login } = useAuth();
 
-  const { login, isAuthenticated } = useAuth();
-  const navigate = useNavigate();
-
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
 
-    if (email && password) {
-      login(email, password);
+    setError("");
+    setIsSubmitting(true);
+
+    try {
+      await login(email, password);
+    } catch (error) {
+      if (error.message === "Failed to fetch") {
+        setError("Unable to connect to the server. Please try again.");
+      } else {
+        setError(error.message);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   }
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate("/app", { replace: true });
-    }
-  }, [isAuthenticated, navigate]);
-
   return (
     <main className="relative min-h-dvh overflow-hidden bg-background">
       <PageNav />
@@ -58,6 +62,15 @@ export default function Login() {
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-5">
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                >
+                  {error}
+                </div>
+              )}
+
               {/* Email */}
               <div className="space-y-2">
                 <label htmlFor="email" className="text-sm font-medium">
@@ -105,33 +118,21 @@ export default function Login() {
               {/* Submit */}
               <Button
                 type="submit"
+                disabled={isSubmitting}
                 className="h-12 w-full rounded-xl text-base font-semibold shadow-md shadow-primary/20 transition-all hover:-translate-y-0.5 hover:shadow-lg"
               >
-                Login to WorldWise
-                <ArrowRight className="ml-2 size-4" />
+                {isSubmitting ? "Signing in..." : "Login to Memora"}
+                {!isSubmitting && <ArrowRight className="ml-2 size-4" />}
               </Button>
             </form>
 
-            {/* Demo credentials */}
-            <div className="mt-7 rounded-xl border border-primary/15 bg-primary/5 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                Demo account
-              </p>
-
-              <p className="mt-2 text-sm text-foreground">
-                Email: jack@example.com
-              </p>
-
-              <p className="text-sm text-foreground">Password: qwerty</p>
-            </div>
-
             <p className="mt-7 text-center text-sm text-muted-foreground">
-              New to WorldWise?{" "}
+              Don't have an account?{" "}
               <Link
-                to="/"
+                to="/register"
                 className="font-semibold text-primary hover:underline"
               >
-                Explore the homepage
+                Create an account
               </Link>
             </p>
           </div>

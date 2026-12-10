@@ -8,10 +8,11 @@ import CountryList from "./components/CountryList";
 import City from "./components/City";
 import Form from "./components/Form";
 import CitiesLayout from "./components/CitiesLayout";
-
+import PublicOnlyRoute from "./pages/PublicOnlyRoute";
 import { CitiesProvider } from "./Context/Context";
-import { AuthProvider } from "./Context/FakeAuthContext";
+import { AuthProvider } from "./Context/AuthContext";
 import ProtectedRoutes from "./pages/ProtectedRoutes";
+import Register from "./pages/Register";
 
 export default function App() {
   return (
@@ -19,7 +20,7 @@ export default function App() {
       <CitiesProvider>
         <BrowserRouter>
           <Routes>
-            <Route index path="/" element={<Homepage />} />
+            <Route path="/" element={<Homepage />} />
             <Route
               path="/app"
               element={
@@ -36,7 +37,15 @@ export default function App() {
               <Route path="countries" element={<CountryList />} />
               <Route path="form" element={<Form />} />
             </Route>
-            <Route path="/login" element={<Login />} />
+            <Route
+              path="/login"
+              element={
+                <PublicOnlyRoute>
+                  <Login />
+                </PublicOnlyRoute>
+              }
+            />
+            <Route path="/register" element={<Register />} />
             <Route path="*" element={<PageNotFound />} />
           </Routes>
         </BrowserRouter>

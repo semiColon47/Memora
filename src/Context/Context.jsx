@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useReducer } from "react";
+import { useAuth } from "./AuthContext";
 
 const Context = createContext();
 
@@ -85,21 +86,35 @@ function reducer(state, action) {
 }
 
 function CitiesProvider({ children }) {
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const [
     { cities, isLoading, currentCity, selectedCountry, error, successMessage },
     dispatch,
   ] = useReducer(reducer, initialState);
 
   useEffect(() => {
+    if (isAuthLoading) return;
+
+    if (!isAuthenticated) {
+      dispatch({ type: "cities/loaded", payload: [] });
+      return;
+    }
+
     async function getCities() {
       dispatch({ type: "clearError" });
       dispatch({ type: "loading" });
+
       try {
-        const response = await fetch(`${BASE_URL}/cities`);
-        if (!response.ok) {
-          throw new Error("Failed to load cities");
-        }
+        const response = await fetch(`${BASE_URL}/cities`, {
+          credentials: "include",
+        });
+
         const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to load cities");
+        }
+
         dispatch({ type: "cities/loaded", payload: data.cities });
       } catch (error) {
         dispatch({ type: "rejected", payload: error.message });
@@ -107,15 +122,18 @@ function CitiesProvider({ children }) {
         dispatch({ type: "loading-finished" });
       }
     }
+
     getCities();
-  }, []);
+  }, [isAuthLoading, isAuthenticated]);
 
   async function setCity(id) {
     if (Number(id) === currentCity.id) return;
     dispatch({ type: "clearError" });
     dispatch({ type: "loading" });
     try {
-      const response = await fetch(`${BASE_URL}/cities/${id}`);
+      const response = await fetch(`${BASE_URL}/cities/${id}`, {
+        credentials: "include",
+      });
       if (!response.ok) {
         throw new Error("failed to load city");
       }
@@ -142,6 +160,7 @@ function CitiesProvider({ children }) {
         headers: {
           "content-type": "application/json",
         },
+        credentials: "include",
         body: JSON.stringify(newCity),
       });
       if (!response.ok) {
@@ -165,6 +184,7 @@ function CitiesProvider({ children }) {
     try {
       const response = await fetch(`${BASE_URL}/cities/${id}`, {
         method: "DELETE",
+        credentials: "include",
       });
       if (!response.ok) {
         throw new Error("Failed to delete city");
@@ -181,42 +201,43 @@ function CitiesProvider({ children }) {
 
   //update
   // update
-async function updateCity(id, updatedData) {
-  dispatch({ type: "clearError" });
+  async function updateCity(id, updatedData) {
+    dispatch({ type: "clearError" });
 
-  try {
-    const response = await fetch(`${BASE_URL}/cities/${id}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(updatedData),
-    });
+    try {
+      const response = await fetch(`${BASE_URL}/cities/${id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify(updatedData),
+      });
 
-    const data = await response.json();
+      const data = await response.json();
 
-    console.log("PATCH status:", response.status);
-    console.log("PATCH response:", data);
+      console.log("PATCH status:", response.status);
+      console.log("PATCH response:", data);
 
-    if (!response.ok) {
-      throw new Error(data.message || "Failed to update city");
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to update city");
+      }
+
+      dispatch({
+        type: "city/updated",
+        payload: {
+          id: Number(id),
+          updatedData,
+        },
+      });
+
+      return true;
+    } catch (error) {
+      console.error("PATCH error:", error);
+      dispatch({ type: "rejected", payload: error.message });
+      return false;
     }
-
-    dispatch({
-      type: "city/updated",
-      payload: {
-        id: Number(id),
-        updatedData,
-      },
-    });
-
-    return true;
-  } catch (error) {
-    console.error("PATCH error:", error);
-    dispatch({ type: "rejected", payload: error.message });
-    return false;
   }
-}
 
   return (
     <Context.Provider

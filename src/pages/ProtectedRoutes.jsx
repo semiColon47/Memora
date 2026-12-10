@@ -1,17 +1,18 @@
-import { useEffect } from "react";
-import { useAuth } from "../Context/FakeAuthContext";
-import { useNavigate } from "react-router-dom";
 
-export default function ProtectedRoutes({children}){
-    const {isAuthenticated} = useAuth();
-    const navigate = useNavigate();
-    useEffect(()=>{
-        if(!isAuthenticated){
-            navigate("/");
-        }
-    },[isAuthenticated, navigate])
-    if(isAuthenticated){
-        return children;
-    }
-    return null;
+import { Navigate } from "react-router-dom";
+import { useAuth } from "../Context/AuthContext";
+import SpinnerFullPage from "../components/SpinnerFullPage";
+
+export default function ProtectedRoutes({ children }) {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <SpinnerFullPage />;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
 }
