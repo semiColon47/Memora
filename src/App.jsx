@@ -45,7 +45,14 @@ export default function App() {
                 </PublicOnlyRoute>
               }
             />
-            <Route path="/register" element={<Register />} />
+            <Route
+              path="/register"
+              element={
+                <PublicOnlyRoute>
+                  <Register />
+                </PublicOnlyRoute>
+              }
+            />
             <Route path="*" element={<PageNotFound />} />
           </Routes>
         </BrowserRouter>

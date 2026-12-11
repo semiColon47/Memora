@@ -1,6 +1,7 @@
 import "./Map.module.css";
 import { Button } from "./ui/button";
 import { LocateFixed } from "lucide-react";
+import ProfileCard from "./ProfileCard";
 import {
   MapContainer,
   TileLayer,
@@ -11,11 +12,11 @@ import {
 } from "react-leaflet";
 import { useCities } from "../Context/Context";
 import { useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGeolocation } from "../hooks/useGeolocation.js";
 import { useUrlPosition } from "../hooks/useUrlPosition.js";
 
-export default function Map() {
+export default function Map({ profile, isProfileOpen, onProfileClose }) {
   const {
     getPosition,
     position: geoLocationPosition,
@@ -24,10 +25,10 @@ export default function Map() {
   } = useGeolocation();
   const { mapLat, mapLng, hasCoords } = useUrlPosition();
   const [mapPosition, setMapPostion] = useState([27, 78]);
+const profileCardRef = useRef(null);
   const { cities } = useCities();
 
   useEffect(() => {
-    console.log(mapLat, mapLng, hasCoords);
     if (hasCoords) {
       setMapPostion([mapLat, mapLng]);
     }
@@ -38,12 +39,41 @@ export default function Map() {
       setMapPostion(geoLocationPosition);
     }
   }, [geoLocationPosition]);
+
+  useEffect(() => {       // outside click listener
+  if (!isProfileOpen) return;
+
+  function handleOutsideClick(event) {
+    const clickedInsideCard = profileCardRef.current?.contains(
+      event.target,
+    );
+
+    const clickedProfileIcon = event.target.closest(
+      "[data-profile-trigger]",
+    );
+
+    if (!clickedInsideCard && !clickedProfileIcon) {
+      onProfileClose();
+    }
+  }
+
+  document.addEventListener("pointerdown", handleOutsideClick);
+
+  return () => {
+    document.removeEventListener("pointerdown", handleOutsideClick);
+  };
+}, [isProfileOpen, onProfileClose]);
+
   return (
     <div className="relative min-w-0 flex-1 overflow-hidden rounded-2xl">
+      {isProfileOpen && (
+        <ProfileCard profile={profile} onClose={onProfileClose} cardRef={profileCardRef} />
+      )}
       <MapContainer
         center={mapPosition}
         zoom={10}
         scrollWheelZoom={true}
+        attributionControl={false}
         className="h-full w-full"
       >
         <ChangeCenter position={mapPosition} />

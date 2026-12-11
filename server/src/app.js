@@ -95,6 +95,117 @@ app.get("/api/auth/me", async (req, res) => {
   }
 });
 
+app.get("/api/profile", async (req, res) => {
+  try {
+    if (!req.session.userId) {
+      return res.status(401).json({
+        message: "Not authenticated.",
+      });
+    }
+
+    const result = await pool.query(
+      `SELECT
+        u.id,
+        u.name,
+        u.bio,
+        u.profile_photo_key,
+        u.favourite_destination,
+        u.created_at,
+        COUNT(c.id)::int AS cities_visited,
+        COUNT(DISTINCT c.country)::int AS countries_visited
+      FROM users u
+      LEFT JOIN cities c ON c.user_id = u.id
+      WHERE u.id = $1
+      GROUP BY u.id`,
+      [req.session.userId],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        message: "User not found.",
+      });
+    }
+
+    const user = result.rows[0];
+
+    return res.status(200).json({
+      message: "Profile fetched successfully.",
+      profile: {
+        id: user.id,
+        name: user.name,
+        bio: user.bio,
+        profilePhoto: user.profile_photo_key,
+        favouriteDestination: user.favourite_destination,
+        memberSince: user.created_at,
+        citiesVisited: user.cities_visited,
+        countriesVisited: user.countries_visited,
+      },
+    });
+  } catch (error) {
+    console.error("Profile fetch error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch profile.",
+    });
+  }
+});
+
+app.patch("/api/profile/favourite-destination", async (req, res) => {
+  try {
+    if (!req.session.userId) {
+      return res.status(401).json({
+        message: "Not authenticated.",
+      });
+    }
+
+    const { cityId } = req.body;
+
+    if (!Number.isInteger(cityId) || cityId <= 0) {
+      return res.status(400).json({
+        message: "Invalid city ID.",
+      });
+    }
+
+    // Verify that this city belongs to the logged-in user
+    const cityResult = await pool.query(
+      "SELECT city_name, country FROM cities WHERE id = $1 AND user_id = $2",
+      [cityId, req.session.userId],
+    );
+
+    if (cityResult.rows.length === 0) {
+      return res.status(404).json({
+        message: "City not found in your saved destinations.",
+      });
+    }
+
+    const city = cityResult.rows[0];
+    const favouriteDestination = `${city.city_name}, ${city.country}`;
+
+    const updatedProfile = await pool.query(
+  `UPDATE users
+   SET favourite_destination = CASE
+     WHEN favourite_destination = $1 THEN NULL
+     ELSE $1
+   END
+   WHERE id = $2
+   RETURNING favourite_destination`,
+  [favouriteDestination, req.session.userId],
+);
+
+    return res.status(200).json({
+      message: "Favourite destination updated successfully.",
+      favouriteDestination:
+        updatedProfile.rows[0].favourite_destination,
+    });
+  } catch (error) {
+    console.error("Favourite destination update error:", error);
+
+    return res.status(500).json({
+      message: "Failed to update favourite destination.",
+    });
+  }
+});
+
 app.get("/api/cities", async (req, res) => {
   try {
     if (!req.session.userId) {
@@ -540,14 +651,27 @@ app.delete("/api/cities/:id", async (req, res) => {
       });
     }
     const deleting = await pool.query(
-      "DELETE FROM cities WHERE id = $1 AND user_id = $2",
-      [id, req.session.userId],
-    );
+  `DELETE FROM cities
+   WHERE id = $1 AND user_id = $2
+   RETURNING city_name, country`,
+  [id, req.session.userId],
+);
     if (deleting.rowCount === 0) {
       return res.status(404).json({
         message: "No such city is in the list",
       });
     }
+    const deletedCity = deleting.rows[0];
+
+const deletedFavourite =
+  `${deletedCity.city_name}, ${deletedCity.country}`;
+
+await pool.query(
+  `UPDATE users
+   SET favourite_destination = NULL
+   WHERE id = $1 AND favourite_destination = $2`,
+  [req.session.userId, deletedFavourite],
+);
     return res.status(200).json({
       message: "city deleted successfully.",
     });
@@ -559,12 +683,12 @@ app.delete("/api/cities/:id", async (req, res) => {
   }
 });
 
-
 //post profile pic
 //The problem is that Multer processes the uploaded file before your authentication check runs.
 // We should authenticate the user first, then allow Multer to process the image.
 
-function requireAuth(req, res, next) {   // middleware - check authentication
+function requireAuth(req, res, next) {
+  // middleware - check authentication
   if (!req.session.userId) {
     return res.status(401).json({
       message: "Not authenticated.",
@@ -573,54 +697,67 @@ function requireAuth(req, res, next) {   // middleware - check authentication
   next();
 }
 
-app.post("/api/profile/photo", requireAuth, upload.single("photo"), async (req, res) => {
-  try {
+app.post(
+  "/api/profile/photo",
+  requireAuth,
+  upload.single("photo"),
+  async (req, res) => {
+    try {
+      // 1. Check whether a file was uploaded
+      if (!req.file) {
+        return res.status(400).json({
+          message: "Please upload a profile photo.",
+        });
+      }
 
-    // 1. Check whether a file was uploaded
-    if (!req.file) {
-      return res.status(400).json({
-        message: "Please upload a profile photo.",
+      // 2. Allow only supported image formats
+      const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+      if (!allowedTypes.includes(req.file.mimetype)) {
+        return res.status(400).json({
+          message: "Only JPG, PNG and WebP images are allowed.",
+        });
+      }
+
+      // 3. Generate a unique filename
+      const extension = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+      }[req.file.mimetype];
+
+      const fileName = `profile-${req.session.userId}-${Date.now()}.${extension}`;
+
+      // 4. Upload image to ImageKit
+      const result = await uploadFile(req.file.buffer, fileName);
+
+      // 5. Save the profile photo URL in PostgreSQL
+      const savedPhoto = await pool.query(
+        `UPDATE users
+   SET profile_photo_key = $1,
+       profile_photo_file_id = $2
+   WHERE id = $3
+   RETURNING id, profile_photo_key, profile_photo_file_id`,
+        [result.url, result.fileId, req.session.userId],
+      );
+
+      // 6. Send uploaded image details
+      return res.status(201).json({
+        message: "Profile photo uploaded and saved successfully!",
+        photo: {
+          url: savedPhoto.rows[0].profile_photo_key,
+          fileId: result.fileId,
+          filePath: result.filePath,
+        },
+      });
+    } catch (error) {
+      console.error("Profile photo upload error:", error);
+
+      return res.status(500).json({
+        message: "Failed to upload profile photo.",
       });
     }
-
-    // 2. Allow only supported image formats
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-
-    if (!allowedTypes.includes(req.file.mimetype)) {
-      return res.status(400).json({
-        message: "Only JPG, PNG and WebP images are allowed.",
-      });
-    }
-
-    // 3. Generate a unique filename
-    const extension = {
-      "image/jpeg": "jpg",
-      "image/png": "png",
-      "image/webp": "webp",
-    }[req.file.mimetype];
-
-    const fileName = `profile-${req.session.userId}-${Date.now()}.${extension}`;
-
-    // 4. Upload image to ImageKit
-    const result = await uploadFile(req.file.buffer, fileName);
-
-    // 5. Send uploaded image details
-    return res.status(201).json({
-      message: "Profile photo uploaded successfully!",
-      photo: {
-        url: result.url,
-        fileId: result.fileId,
-        filePath: result.filePath,
-      },
-    });
-  } catch (error) {
-    console.error("Profile photo upload error:", error);
-
-    return res.status(500).json({
-      message: "Failed to upload profile photo.",
-    });
-  }
-});
-
+  },
+);
 
 module.exports = app;

@@ -1,4 +1,3 @@
-
 import { useCities } from "../Context/Context";
 import { useOutletContext, useLocation } from "react-router-dom";
 import CityItem from "./CityItem";
@@ -8,7 +7,7 @@ import { MapPin } from "lucide-react";
 
 export default function CityList() {
   const { cities, isLoading, error } = useCities();
-  const { search } = useOutletContext();
+ const { search, refreshProfile, profile } = useOutletContext();
 
   const location = useLocation();
   const geocodingError = location.state?.geocodingError;
@@ -37,9 +36,11 @@ export default function CityList() {
           <Message message={geocodingError} />
         )}
 
-        {!isLoading && !error && !geocodingError &&
+        {!isLoading &&
+          !error &&
+          !geocodingError &&
           filteredCities.map((city) => (
-            <CityItem el={city} key={city.id} />
+            <CityItem el={city} key={city.id} refreshProfile={refreshProfile}   profile={profile} />
           ))}
 
         {!isLoading && !error && !geocodingError && cities.length === 0 && (
@@ -52,8 +53,11 @@ export default function CityList() {
           </li>
         )}
 
-        {!isLoading && !error && !geocodingError &&
-          cities.length > 0 && filteredCities.length === 0 && (
+        {!isLoading &&
+          !error &&
+          !geocodingError &&
+          cities.length > 0 &&
+          filteredCities.length === 0 && (
             <li className="py-10 text-center text-sm text-muted-foreground">
               No destinations match "{search}".
             </li>

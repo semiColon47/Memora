@@ -2,36 +2,52 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../Context/AuthContext";
 import { Button } from "./ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import { LogOut } from "lucide-react";
 
-function User() {
-  const { user, logout } = useAuth();
+function User({ profile, onProfileClick }) {
+  const { logout } = useAuth();
   const navigate = useNavigate();
 
-  function handleClick() {
+  function handleLogout() {
     logout();
     navigate("/");
   }
 
+  const initials = profile?.name
+    ?.split(" ")
+    .map((word) => word[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
   return (
     <div className="flex flex-col items-center gap-3">
-      <div
-        className="size-10 overflow-hidden rounded-full ring-2 ring-border"
-        title={user.name}
+      <button
+        type="button"
+        onClick={onProfileClick}
+        title="View profile"
+        aria-label="View profile"
+        data-profile-trigger
+        className="rounded-full transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <img
-          src={user.avatar}
-          alt={user.name}
-          className="size-full object-cover"
-        />
-      </div>
+        <Avatar className="size-10 ring-2 ring-border">
+          <AvatarImage
+            src={profile?.profilePhoto || undefined}
+            alt={profile?.name || "Profile"}
+          />
+          <AvatarFallback className="bg-primary text-primary-foreground font-semibold">
+            {initials || "U"}
+          </AvatarFallback>
+        </Avatar>
+      </button>
 
       <Button
         variant="ghost"
         size="icon"
         title="Logout"
         aria-label="Logout"
-        onClick={handleClick}
+        onClick={handleLogout}
         className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
       >
         <LogOut className="size-5" />
@@ -41,28 +57,3 @@ function User() {
 }
 
 export default User;
-
-
-
-
-// import { useNavigate } from "react-router-dom";
-// import { useAuth } from "../Context/FakeAuthContext";
-// import styles from "./User.module.css";
-
-// function User() {
-//   const {user, logout} = useAuth();
-//   const navigate = useNavigate();
-//   function handleClick() {
-//     logout();
-//     navigate("/")
-//   }
-//   return (
-//     <div className={styles.user}>
-//       <img src={user.avatar} alt={user.name} />
-//       <span>Welcome, {user.name}</span>
-//       <button onClick={handleClick}>Logout</button>
-//     </div>
-//   );
-// }
-// export default User;
-

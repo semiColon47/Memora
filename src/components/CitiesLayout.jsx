@@ -1,11 +1,12 @@
 import { useCities } from "../Context/Context";
 import { useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useOutletContext } from "react-router-dom";
 import { Search } from "lucide-react";
 
 export default function CitiesLayout() {
   const [search, setSearch] = useState("");
   const { cities } = useCities();
+  const { refreshProfile, profile } = useOutletContext();
 
   return (
     <section className="flex min-h-0 flex-1 flex-col p-5">
@@ -56,7 +57,7 @@ export default function CitiesLayout() {
       </div>
 
       {/* Changing page content */}
-      <Outlet context={{ search }} />
+      <Outlet context={{ search, refreshProfile, profile }} />
 
     </section>
   );
