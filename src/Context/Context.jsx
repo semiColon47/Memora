@@ -1,9 +1,8 @@
 import { createContext, useContext, useEffect, useReducer } from "react";
 import { useAuth } from "./AuthContext";
+import { API_URL } from "../config";
 
 const Context = createContext();
-
-const BASE_URL = "http://localhost:5000/api";
 
 const initialState = {
   cities: [],
@@ -105,7 +104,7 @@ function CitiesProvider({ children }) {
       dispatch({ type: "loading" });
 
       try {
-        const response = await fetch(`${BASE_URL}/cities`, {
+        const response = await fetch(`${API_URL}/cities`, {
           credentials: "include",
         });
 
@@ -131,7 +130,7 @@ function CitiesProvider({ children }) {
     dispatch({ type: "clearError" });
     dispatch({ type: "loading" });
     try {
-      const response = await fetch(`${BASE_URL}/cities/${id}`, {
+      const response = await fetch(`${API_URL}/cities/${id}`, {
         credentials: "include",
       });
       if (!response.ok) {
@@ -155,7 +154,7 @@ function CitiesProvider({ children }) {
     dispatch({ type: "clearError" });
     dispatch({ type: "loading" });
     try {
-      const response = await fetch(`${BASE_URL}/cities/`, {
+      const response = await fetch(`${API_URL}/cities/`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -182,7 +181,7 @@ function CitiesProvider({ children }) {
     dispatch({ type: "clearError" });
     dispatch({ type: "loading" });
     try {
-      const response = await fetch(`${BASE_URL}/cities/${id}`, {
+      const response = await fetch(`${API_URL}/cities/${id}`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -205,7 +204,7 @@ function CitiesProvider({ children }) {
     dispatch({ type: "clearError" });
 
     try {
-      const response = await fetch(`${BASE_URL}/cities/${id}`, {
+      const response = await fetch(`${API_URL}/cities/${id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",

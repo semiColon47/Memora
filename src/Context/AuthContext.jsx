@@ -1,4 +1,5 @@
 import { createContext, useContext, useReducer, useEffect } from "react";
+import { API_URL } from "../config";
 
 const AuthContext = createContext();
 
@@ -38,7 +39,7 @@ function AuthProvider({ children }) {
     initialState,
   );
   async function login(email, password) {
-      const response = await fetch("http://localhost:5000/api/auth/login", {
+      const response = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -62,7 +63,7 @@ function AuthProvider({ children }) {
 
   async function logout() {
     try {
-      const response = await fetch("http://localhost:5000/api/auth/logout", {
+      const response = await fetch(`${API_URL}/auth/logout`, {
         method: "POST",
         credentials: "include",
       });
@@ -77,7 +78,7 @@ function AuthProvider({ children }) {
 
   async function checkAuth() {
     try {
-      const response = await fetch("http://localhost:5000/api/auth/me", {
+      const response = await fetch(`${API_URL}/auth/me`, {
         credentials: "include",
       });
 

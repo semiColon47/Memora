@@ -3,6 +3,7 @@ import { X, MapPin, Globe2, CalendarDays, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import { Button } from "./ui/button";
+import { API_URL } from "../config";
 
 export default function ProfileCard({
   profile,
@@ -42,7 +43,7 @@ async function handlePhotoUpload(event) {
     setUploadError("");
     setUploadMessage("");
 
-    const response = await fetch("http://localhost:5000/api/profile/photo", {
+    const response = await fetch(`${API_URL}/profile/photo`, {
       method: "POST",
       credentials: "include",
       body: formData,

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../Context/AuthContext";
+import { useAuth } from "../Context/AuthContext"
+import { API_URL } from "../config";
 
 import PageNav from "../components/PageNav";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ export default function Register() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("http://localhost:5000/api/auth/register", {
+      const response = await fetch(`${API_URL}/api/auth/register`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -94,7 +95,7 @@ export default function Register() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/auth/verify-email",
+        `${API_URL}/api/auth/verify-email`,
         {
           method: "POST",
           headers: {
@@ -135,7 +136,7 @@ export default function Register() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/auth/resend-verification",
+        `${API_URL}/api/auth/resend-verification`,
         {
           method: "POST",
           headers: {

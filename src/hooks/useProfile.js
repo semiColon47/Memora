@@ -1,7 +1,6 @@
 
 import { useEffect, useState } from "react";
-
-const BASE_URL = "http://localhost:5000/api";
+import { API_URL } from "../config";
 
 export function useProfile(isProfileOpen) {
   const [profile, setProfile] = useState(null);
@@ -26,7 +25,7 @@ export function useProfile(isProfileOpen) {
         setIsLoading(true);
         setError("");
 
-        const response = await fetch(`${BASE_URL}/profile`, {
+        const response = await fetch(`${API_URL}/profile`, {
           credentials: "include",
           signal: controller.signal,
         });

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useCities } from "../Context/Context";
+import { API_URL } from "../config";
 
-const BASE_URL = "http://localhost:5000/api";
+
 
 const formatDate = (date) =>
   new Intl.DateTimeFormat("en", {
@@ -24,7 +25,7 @@ export default function CityItem({ el: city, refreshProfile, profile }) {
       setIsFavouriteLoading(true);
 
       const response = await fetch(
-        `${BASE_URL}/profile/favourite-destination`,
+        `${API_URL}/profile/favourite-destination`,
         {
           method: "PATCH",
           credentials: "include",
