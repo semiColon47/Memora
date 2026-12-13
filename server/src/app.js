@@ -7,7 +7,35 @@ const { RedisStore } = require("connect-redis");
 const redisClient = require("../config/redis");
 const app = express();
 const pool = require("./db");
+const cron = require("node-cron");
 const argon2 = require("argon2");
+const crypto = require("crypto");
+const { sendVerificationEmail } = require("../services/email.services");
+
+
+// Automatically delete unverified accounts older than 24 hours
+cron.schedule("0 * * * *", async () => {
+  try {
+    const result = await pool.query(`
+      DELETE FROM users
+      WHERE email_verified = FALSE
+        AND created_at < NOW() - INTERVAL '24 hours'
+    `);
+
+    console.log(
+      `Unverified account cleanup: ${result.rowCount} account(s) deleted.`,
+    );
+  } catch (error) {
+    console.error("Unverified account cleanup failed:", error);
+  }
+});
+
+function hashVerificationCode(code) {
+  return crypto
+    .createHmac("sha256", process.env.EMAIL_CODE_SECRET)
+    .update(code)
+    .digest("hex");
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -103,20 +131,26 @@ app.get("/api/profile", async (req, res) => {
       });
     }
 
+    // Fetch the logged-in user's profile information.
     const result = await pool.query(
       `SELECT
-        u.id,
-        u.name,
-        u.bio,
-        u.profile_photo_key,
-        u.favourite_destination,
-        u.created_at,
-        COUNT(c.id)::int AS cities_visited,
-        COUNT(DISTINCT c.country)::int AS countries_visited
-      FROM users u
-      LEFT JOIN cities c ON c.user_id = u.id
-      WHERE u.id = $1
-      GROUP BY u.id`,
+     id,
+     name,
+     bio,
+     profile_photo_key,
+     favourite_destination,
+     created_at,
+
+     (SELECT COUNT(*)
+      FROM cities
+      WHERE user_id = users.id) AS cities_visited,
+
+     (SELECT COUNT(DISTINCT country)
+      FROM cities
+      WHERE user_id = users.id) AS countries_visited
+
+   FROM users
+   WHERE id = $1`,
       [req.session.userId],
     );
 
@@ -182,20 +216,19 @@ app.patch("/api/profile/favourite-destination", async (req, res) => {
     const favouriteDestination = `${city.city_name}, ${city.country}`;
 
     const updatedProfile = await pool.query(
-  `UPDATE users
+      `UPDATE users
    SET favourite_destination = CASE
      WHEN favourite_destination = $1 THEN NULL
      ELSE $1
    END
    WHERE id = $2
    RETURNING favourite_destination`,
-  [favouriteDestination, req.session.userId],
-);
+      [favouriteDestination, req.session.userId],
+    );
 
     return res.status(200).json({
       message: "Favourite destination updated successfully.",
-      favouriteDestination:
-        updatedProfile.rows[0].favourite_destination,
+      favouriteDestination: updatedProfile.rows[0].favourite_destination,
     });
   } catch (error) {
     console.error("Favourite destination update error:", error);
@@ -267,27 +300,26 @@ app.get("/api/cities/:id", async (req, res) => {
     });
   }
 });
+///////////////////// Genuine Email registration and Verification ///////////////////////////////////////////////////////////////////////////////////////////
 
-//post
 app.post("/api/auth/register", async (req, res) => {
+  let newUserId;
+  let createdNewUser = false;
+
   try {
     const { name, email, password } = req.body;
-    //validate the input request from req.body
+
+    // 1. Validate all required fields
     if (
       typeof name !== "string" ||
       typeof email !== "string" ||
       typeof password !== "string" ||
       !name.trim() ||
-      !email.trim()
+      !email.trim() ||
+      !password.trim()
     ) {
       return res.status(400).json({
         message: "Name, email and password are required.",
-      });
-    }
-
-    if (password.trim().length === 0) {
-      return res.status(400).json({
-        message: "Password cannot contain only whitespace.",
       });
     }
 
@@ -299,47 +331,378 @@ app.post("/api/auth/register", async (req, res) => {
 
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     if (!emailRegex.test(cleanEmail)) {
       return res.status(400).json({
         message: "Please provide a valid email address.",
       });
     }
-    //check if email already in database
+
+    // 2. Check whether this email already exists
     const existingUser = await pool.query(
-      "select email from users where users.email = $1",
+      `SELECT id, email_verified
+       FROM users
+       WHERE email = $1`,
       [cleanEmail],
     );
-    if (existingUser.rows.length > 0) {
+
+    if (
+      existingUser.rows.length > 0 &&
+      existingUser.rows[0].email_verified
+    ) {
       return res.status(409).json({
-        message: "Email already registered.",
+        message: "Email already registered. Please log in.",
       });
     }
 
-    //hashing password from req.body.password
+    // Prevent repeated verification emails during registration.
+if (existingUser.rows.length > 0) {
+  const verificationResult = await pool.query(
+    `SELECT created_at
+     FROM email_verification_codes
+     WHERE user_id = $1`,
+    [existingUser.rows[0].id],
+  );
+
+  if (verificationResult.rows.length > 0) {
+    const lastCodeCreatedAt = new Date(
+      verificationResult.rows[0].created_at,
+    );
+
+    const secondsSinceLastCode =
+      (Date.now() - lastCodeCreatedAt.getTime()) / 1000;
+
+    if (secondsSinceLastCode < 60) {
+      const secondsRemaining = Math.ceil(
+        60 - secondsSinceLastCode,
+      );
+
+      return res.status(429).json({
+        message: `Please wait ${secondsRemaining} seconds before requesting another code.`,
+      });
+    }
+  }
+}
+
+    // 3. Hash password
     const hashedPassword = await argon2.hash(password, {
       type: argon2.argon2id,
     });
-    const result = await pool.query(
-      "insert into users (name, email, password_hash) values($1, $2, $3) returning id, name, email, created_at",
-      [cleanName, cleanEmail, hashedPassword],
+
+    let userId;
+
+    // 4. Continue an existing unverified registration
+    if (existingUser.rows.length > 0) {
+      userId = existingUser.rows[0].id;
+
+      await pool.query(
+        `UPDATE users
+         SET name = $1, password_hash = $2
+         WHERE id = $3 AND email_verified = FALSE`,
+        [cleanName, hashedPassword, userId],
+      );
+    } else {
+      // 5. Create a new account
+      const result = await pool.query(
+        `INSERT INTO users (name, email, password_hash)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        [cleanName, cleanEmail, hashedPassword],
+      );
+
+      userId = result.rows[0].id;
+      createdNewUser = true;
+    }
+
+    newUserId = userId;
+
+    // 6. Generate a six-digit verification code
+    const code = crypto.randomInt(100000, 1000000).toString();
+
+    const codeHash = hashVerificationCode(code);
+
+    // 7. Save or replace the verification code
+    await pool.query(
+      `INSERT INTO email_verification_codes
+       (user_id, code_hash, expires_at, attempts, created_at)
+       VALUES ($1, $2, NOW() + INTERVAL '10 minutes', 0, NOW())
+       ON CONFLICT (user_id)
+       DO UPDATE SET
+         code_hash = EXCLUDED.code_hash,
+         expires_at = EXCLUDED.expires_at,
+         attempts = 0,
+         created_at = NOW()`,
+      [userId, codeHash],
     );
+
+    // 8. Send verification email
+    await sendVerificationEmail(cleanEmail, code);
+
     return res.status(201).json({
-      message: "user registered successfully.",
-      registeredUser: result.rows[0],
+      message: "Verification code sent to your email.",
+      requiresVerification: true,
+      email: cleanEmail,
     });
+
   } catch (error) {
     console.error("Registration error:", error);
+
+    // Delete only a newly created account if email delivery fails.
+    // Never delete an existing unverified account.
+    if (createdNewUser && newUserId) {
+      try {
+        await pool.query(
+          "DELETE FROM users WHERE id = $1 AND email_verified = FALSE",
+          [newUserId],
+        );
+      } catch (deleteError) {
+        console.error("Failed to clean up pending user:", deleteError);
+      }
+    }
+
     if (error.code === "23505") {
       return res.status(409).json({
-        message: "Email already registered.",
+        message: "Email already registered. Please try logging in.",
       });
     }
+
     return res.status(500).json({
-      message: "Internal server Error!",
+      message: "Registration failed. Please try again.",
     });
   }
 });
+
+
+//verifiy email
+
+app.post("/api/auth/verify-email", async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const { email, code } = req.body;
+
+    // 1. Validate input.
+    if (
+      typeof email !== "string" ||
+      typeof code !== "string" ||
+      !email.trim() ||
+      !/^\d{6}$/.test(code)
+    ) {
+      return res.status(400).json({
+        message: "Please provide a valid email and six-digit code.",
+      });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    await client.query("BEGIN");
+
+    // 2. Lock the verification record.
+    const result = await client.query(
+      `SELECT
+         u.id,
+         ev.code_hash,
+         ev.expires_at,
+         ev.attempts
+       FROM users u
+       JOIN email_verification_codes ev
+         ON ev.user_id = u.id
+       WHERE u.email = $1
+         AND u.email_verified = FALSE
+       FOR UPDATE OF ev`,
+      [cleanEmail],
+    );
+
+    if (result.rows.length === 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(400).json({
+        message: "No pending email verification found.",
+      });
+    }
+
+    const verification = result.rows[0];
+    const userId = verification.id;
+
+    // 3. Check expiration.
+    if (new Date(verification.expires_at) < new Date()) {
+      await client.query("ROLLBACK");
+
+      return res.status(400).json({
+        message: "Verification code expired. Please request a new one.",
+      });
+    }
+
+    // 4. Check maximum attempts.
+    if (verification.attempts >= 5) {
+      await client.query("ROLLBACK");
+
+      return res.status(429).json({
+        message: "Too many incorrect attempts. Please request a new code.",
+      });
+    }
+
+    // 5. Compare verification hashes.
+    const submittedCodeHash = hashVerificationCode(code);
+
+    if (submittedCodeHash !== verification.code_hash) {
+      await client.query(
+        `UPDATE email_verification_codes
+         SET attempts = attempts + 1
+         WHERE user_id = $1`,
+        [userId],
+      );
+
+      await client.query("COMMIT");
+
+      return res.status(400).json({
+        message: "Incorrect verification code.",
+      });
+    }
+
+    // 6. Verify the account.
+    await client.query(
+      `UPDATE users
+       SET email_verified = TRUE
+       WHERE id = $1`,
+      [userId],
+    );
+
+    // 7. Delete the verification code.
+    await client.query(
+      `DELETE FROM email_verification_codes
+       WHERE user_id = $1`,
+      [userId],
+    );
+
+    await client.query("COMMIT");
+
+    return res.status(200).json({
+      message: "Email verified successfully!",
+      verified: true,
+    });
+
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+
+    console.error("Email verification error:", error);
+
+    return res.status(500).json({
+      message: "Failed to verify email.",
+    });
+
+  } finally {
+    client.release();
+  }
+});
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// Resend a verification code to an unverified account.
+
+app.post("/api/auth/resend-verification", async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const { email } = req.body;
+
+    if (typeof email !== "string" || !email.trim()) {
+      return res.status(400).json({
+        message: "Please provide a valid email address.",
+      });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    await client.query("BEGIN");
+
+    // 1. Find and lock the pending user.
+    const result = await client.query(
+      `SELECT u.id, u.email_verified, ev.created_at
+       FROM users u
+       LEFT JOIN email_verification_codes ev
+         ON ev.user_id = u.id
+       WHERE u.email = $1
+       FOR UPDATE OF u`,
+      [cleanEmail],
+    );
+
+    const genericMessage =
+      "If verification is pending, a new code may be sent.";
+
+    if (
+      result.rows.length === 0 ||
+      result.rows[0].email_verified
+    ) {
+      await client.query("ROLLBACK");
+      return res.status(200).json({
+        message: genericMessage,
+      });
+    }
+
+    const user = result.rows[0];
+
+    // 2. Enforce 60-second cooldown.
+    if (user.created_at) {
+      const secondsSinceLastCode =
+        (Date.now() - new Date(user.created_at).getTime()) / 1000;
+
+      if (secondsSinceLastCode < 60) {
+        await client.query("ROLLBACK");
+
+        const secondsRemaining = Math.ceil(
+          60 - secondsSinceLastCode,
+        );
+
+        return res.status(429).json({
+          message: `Please wait ${secondsRemaining} seconds before requesting another code.`,
+        });
+      }
+    }
+
+    // 3. Generate a new code.
+    const code = crypto.randomInt(100000, 1000000).toString();
+    const codeHash = hashVerificationCode(code);
+
+    // 4. Replace the old verification code.
+    await client.query(
+      `INSERT INTO email_verification_codes
+         (user_id, code_hash, expires_at, attempts, created_at)
+       VALUES ($1, $2, NOW() + INTERVAL '10 minutes', 0, NOW())
+       ON CONFLICT (user_id)
+       DO UPDATE SET
+         code_hash = EXCLUDED.code_hash,
+         expires_at = EXCLUDED.expires_at,
+         attempts = 0,
+         created_at = NOW()`,
+      [user.id, codeHash],
+    );
+
+    // 5. Send the email before committing.
+    await sendVerificationEmail(cleanEmail, code);
+
+    await client.query("COMMIT");
+
+    return res.status(200).json({
+      message: genericMessage,
+    });
+
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+
+    console.error("Resend verification error:", error);
+
+    return res.status(500).json({
+      message: "Could not request a new verification code.",
+    });
+
+  } finally {
+    client.release();
+  }
+});
+
 
 app.post("/api/auth/login", async (req, res) => {
   try {
@@ -364,7 +727,7 @@ app.post("/api/auth/login", async (req, res) => {
     }
 
     const fetchEmail = await pool.query(
-      "select id, name, email, password_hash from users where users.email = $1",
+      "select id, name, email, password_hash, email_verified from users where users.email = $1",
       [cleanEmail],
     );
 
@@ -381,6 +744,15 @@ app.post("/api/auth/login", async (req, res) => {
     if (!passwordVerification) {
       return res.status(401).json({
         message: "Invalid email or password.",
+      });
+    }
+
+    // Do not create a login session until the email address is verified.
+    if (!existingUser.email_verified) {
+      return res.status(403).json({
+        message: "Please verify your email before logging in.",
+        requiresVerification: true,
+        email: existingUser.email,
       });
     }
 
@@ -651,11 +1023,11 @@ app.delete("/api/cities/:id", async (req, res) => {
       });
     }
     const deleting = await pool.query(
-  `DELETE FROM cities
+      `DELETE FROM cities
    WHERE id = $1 AND user_id = $2
    RETURNING city_name, country`,
-  [id, req.session.userId],
-);
+      [id, req.session.userId],
+    );
     if (deleting.rowCount === 0) {
       return res.status(404).json({
         message: "No such city is in the list",
@@ -663,15 +1035,14 @@ app.delete("/api/cities/:id", async (req, res) => {
     }
     const deletedCity = deleting.rows[0];
 
-const deletedFavourite =
-  `${deletedCity.city_name}, ${deletedCity.country}`;
+    const deletedFavourite = `${deletedCity.city_name}, ${deletedCity.country}`;
 
-await pool.query(
-  `UPDATE users
+    await pool.query(
+      `UPDATE users
    SET favourite_destination = NULL
    WHERE id = $1 AND favourite_destination = $2`,
-  [req.session.userId, deletedFavourite],
-);
+      [req.session.userId, deletedFavourite],
+    );
     return res.status(200).json({
       message: "city deleted successfully.",
     });

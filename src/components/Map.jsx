@@ -16,7 +16,12 @@ import { useEffect, useRef, useState } from "react";
 import { useGeolocation } from "../hooks/useGeolocation.js";
 import { useUrlPosition } from "../hooks/useUrlPosition.js";
 
-export default function Map({ profile, isProfileOpen, onProfileClose }) {
+export default function Map({
+  profile,
+  isProfileOpen,
+  onProfileClose,
+  refreshProfile,
+}) {
   const {
     getPosition,
     position: geoLocationPosition,
@@ -25,7 +30,7 @@ export default function Map({ profile, isProfileOpen, onProfileClose }) {
   } = useGeolocation();
   const { mapLat, mapLng, hasCoords } = useUrlPosition();
   const [mapPosition, setMapPostion] = useState([27, 78]);
-const profileCardRef = useRef(null);
+  const profileCardRef = useRef(null);
   const { cities } = useCities();
 
   useEffect(() => {
@@ -40,34 +45,36 @@ const profileCardRef = useRef(null);
     }
   }, [geoLocationPosition]);
 
-  useEffect(() => {       // outside click listener
-  if (!isProfileOpen) return;
+  useEffect(() => {
+    // outside click listener
+    if (!isProfileOpen) return;
 
-  function handleOutsideClick(event) {
-    const clickedInsideCard = profileCardRef.current?.contains(
-      event.target,
-    );
+    function handleOutsideClick(event) {
+      const clickedInsideCard = profileCardRef.current?.contains(event.target);
 
-    const clickedProfileIcon = event.target.closest(
-      "[data-profile-trigger]",
-    );
+      const clickedProfileIcon = event.target.closest("[data-profile-trigger]");
 
-    if (!clickedInsideCard && !clickedProfileIcon) {
-      onProfileClose();
+      if (!clickedInsideCard && !clickedProfileIcon) {
+        onProfileClose();
+      }
     }
-  }
 
-  document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("pointerdown", handleOutsideClick);
 
-  return () => {
-    document.removeEventListener("pointerdown", handleOutsideClick);
-  };
-}, [isProfileOpen, onProfileClose]);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+    };
+  }, [isProfileOpen, onProfileClose]);
 
   return (
     <div className="relative min-w-0 flex-1 overflow-hidden rounded-2xl">
       {isProfileOpen && (
-        <ProfileCard profile={profile} onClose={onProfileClose} cardRef={profileCardRef} />
+        <ProfileCard
+          profile={profile}
+          onClose={onProfileClose}
+          cardRef={profileCardRef}
+          refreshProfile={refreshProfile}
+        />
       )}
       <MapContainer
         center={mapPosition}

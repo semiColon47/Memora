@@ -15,8 +15,7 @@ import {
 } from "lucide-react";
 
 export default function Register() {
-    const navigate = useNavigate();
-const { login } = useAuth();
+  const navigate = useNavigate();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -26,6 +25,9 @@ const { login } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const [isVerificationStep, setIsVerificationStep] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -60,12 +62,10 @@ const { login } = useAuth();
         throw new Error(data.message || "Registration failed.");
       }
 
-      await login(email.trim(), password);
-      navigate("/app/cities", { replace: true });
-
-      setSuccess("Your account has been created successfully!");
-      setName("");
-      setEmail("");
+      setIsVerificationStep(true);
+      setSuccess(
+        "Verification code sent to your email. Please check your inbox.",
+      );
       setPassword("");
       setConfirmPassword("");
     } catch (error) {
@@ -74,6 +74,91 @@ const { login } = useAuth();
       } else {
         setError(error.message);
       }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleVerifyEmail(e) {
+    e.preventDefault();
+
+    setError("");
+    setSuccess("");
+
+    if (!/^\d{6}$/.test(verificationCode)) {
+      setError("Please enter a valid 6-digit verification code.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch(
+        "http://localhost:5000/api/auth/verify-email",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            email: email.trim(),
+            code: verificationCode.trim(),
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Email verification failed.");
+      }
+
+      navigate("/login", {
+  replace: true,
+  state: {
+    message: "Email verified successfully! Please log in to access your Memora account.",
+  },
+});
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    setError("");
+    setSuccess("");
+
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch(
+        "http://localhost:5000/api/auth/resend-verification",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            email: email.trim(),
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to resend verification code.");
+      }
+
+      setIsVerificationStep(true);
+      setVerificationCode("");
+      setSuccess("A new verification code has been sent to your Gmail.");
+    } catch (error) {
+      setError(error.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -97,140 +182,200 @@ const { login } = useAuth();
               </div>
 
               <h1 className="text-3xl font-bold tracking-tight text-foreground">
-                Create your account
+                {isVerificationStep
+                  ? "Verify your email"
+                  : "Create your account"}
               </h1>
 
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                Start saving your journeys, discovering places, and remembering
-                every adventure.
+                {isVerificationStep
+                  ? `We sent a 6-digit verification code to ${email}. Enter it below to activate your account.`
+                  : "Start saving your journeys, discovering places, and remembering every adventure."}
               </p>
             </div>
 
-            {/* Registration form */}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-                >
-                  {error}
+            {/* Registration / Verification form */}
+            {!isVerificationStep ? (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                {error && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                {success && (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-700"
+                  >
+                    {success}
+                  </div>
+                )}
+
+                {/* Name */}
+                <div className="space-y-2">
+                  <label htmlFor="name" className="text-sm font-medium">
+                    Full name
+                  </label>
+
+                  <div className="relative">
+                    <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+
+                    <input
+                      type="text"
+                      id="name"
+                      placeholder="Your name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      autoComplete="name"
+                      disabled={isSubmitting}
+                      required
+                      className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
                 </div>
-              )}
 
-              {success && (
-                <div
-                  role="status"
-                  className="rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-700"
-                >
-                  {success}
+                {/* Email */}
+                <div className="space-y-2">
+                  <label htmlFor="email" className="text-sm font-medium">
+                    Email address
+                  </label>
+
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+
+                    <input
+                      type="email"
+                      id="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                      disabled={isSubmitting}
+                      required
+                      className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
                 </div>
-              )}
 
-              {/* Name */}
-              <div className="space-y-2">
-                <label htmlFor="name" className="text-sm font-medium">
-                  Full name
-                </label>
+                {/* Password */}
+                <div className="space-y-2">
+                  <label htmlFor="password" className="text-sm font-medium">
+                    Password
+                  </label>
 
-                <div className="relative">
-                  <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <div className="relative">
+                    <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+
+                    <input
+                      type="password"
+                      id="password"
+                      placeholder="At least 8 characters"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="new-password"
+                      minLength={8}
+                      disabled={isSubmitting}
+                      required
+                      className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                </div>
+
+                {/* Confirm password */}
+                <div className="space-y-2">
+                  <label
+                    htmlFor="confirmPassword"
+                    className="text-sm font-medium"
+                  >
+                    Confirm password
+                  </label>
+
+                  <div className="relative">
+                    <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+
+                    <input
+                      type="password"
+                      id="confirmPassword"
+                      placeholder="Re-enter your password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
+                      disabled={isSubmitting}
+                      required
+                      className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="h-12 w-full rounded-xl text-base font-semibold shadow-md shadow-primary/20 transition-all hover:-translate-y-0.5 hover:shadow-lg"
+                >
+                  {isSubmitting ? "Creating account..." : "Create account"}
+                  {!isSubmitting && <ArrowRight className="ml-2 size-4" />}
+                </Button>
+
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={isSubmitting || !email.trim()}
+                  className="w-full text-sm font-medium text-primary hover:underline disabled:opacity-50"
+                >
+                  Already registered? Resend verification code
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyEmail} className="space-y-4">
+                {success && <p className="text-sm text-green-600">{success}</p>}
+                {error && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                  >
+                    {error}
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <label
+                    htmlFor="verificationCode"
+                    className="text-sm font-medium"
+                  >
+                    Verification code
+                  </label>
 
                   <input
                     type="text"
-                    id="name"
-                    placeholder="Your name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    autoComplete="name"
-                    disabled={isSubmitting}
+                    id="verificationCode"
+                    placeholder="Enter your 6-digit code"
+                    value={verificationCode}
+                    onChange={(e) =>
+                      setVerificationCode(
+                        e.target.value.replace(/\D/g, "").slice(0, 6),
+                      )
+                    }
+                    inputMode="numeric"
+                    maxLength={6}
+                    autoComplete="one-time-code"
                     required
-                    className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    disabled={isSubmitting}
+                    className="h-12 w-full rounded-xl border border-input bg-background px-4 text-center text-lg tracking-[0.4em] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
-              </div>
 
-              {/* Email */}
-              <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium">
-                  Email address
-                </label>
-
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-
-                  <input
-                    type="email"
-                    id="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="email"
-                    disabled={isSubmitting}
-                    required
-                    className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
-              </div>
-
-              {/* Password */}
-              <div className="space-y-2">
-                <label htmlFor="password" className="text-sm font-medium">
-                  Password
-                </label>
-
-                <div className="relative">
-                  <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-
-                  <input
-                    type="password"
-                    id="password"
-                    placeholder="At least 8 characters"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="new-password"
-                    minLength={8}
-                    disabled={isSubmitting}
-                    required
-                    className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
-              </div>
-
-              {/* Confirm password */}
-              <div className="space-y-2">
-                <label
-                  htmlFor="confirmPassword"
-                  className="text-sm font-medium"
+                <Button
+                  type="submit"
+                  disabled={isSubmitting || verificationCode.length !== 6}
+                  className="h-12 w-full rounded-xl text-base font-semibold"
                 >
-                  Confirm password
-                </label>
-
-                <div className="relative">
-                  <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-
-                  <input
-                    type="password"
-                    id="confirmPassword"
-                    placeholder="Re-enter your password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    autoComplete="new-password"
-                    disabled={isSubmitting}
-                    required
-                    className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
-              </div>
-
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                className="h-12 w-full rounded-xl text-base font-semibold shadow-md shadow-primary/20 transition-all hover:-translate-y-0.5 hover:shadow-lg"
-              >
-                {isSubmitting ? "Creating account..." : "Create account"}
-                {!isSubmitting && <ArrowRight className="ml-2 size-4" />}
-              </Button>
-            </form>
+                  {isSubmitting ? "Verifying..." : "Verify email"}
+                </Button>
+              </form>
+            )}
 
             <p className="mt-7 text-center text-sm text-muted-foreground">
               Already have an account?{" "}

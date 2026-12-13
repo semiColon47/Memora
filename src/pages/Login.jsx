@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../Context/AuthContext";
 
 import PageNav from "../components/PageNav";
@@ -12,6 +12,8 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const location = useLocation();
+  const successMessage = location.state?.message;
   const { login } = useAuth();
 
   async function handleSubmit(e) {
@@ -62,6 +64,14 @@ export default function Login() {
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-5">
+              {successMessage && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-700"
+                >
+                  {successMessage}
+                </div>
+              )}
               {error && (
                 <div
                   role="alert"
