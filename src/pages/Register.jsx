@@ -44,7 +44,7 @@ export default function Register() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(`${API_URL}/api/auth/register`, {
+      const response = await fetch(`${API_URL}/auth/register`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -95,7 +95,7 @@ export default function Register() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/auth/verify-email`,
+        `${API_URL}/auth/verify-email`,
         {
           method: "POST",
           headers: {
@@ -136,7 +136,7 @@ export default function Register() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/auth/resend-verification`,
+        `${API_URL}/auth/resend-verification`,
         {
           method: "POST",
           headers: {
