@@ -56,6 +56,8 @@ app.use(cors({
 
 app.use(express.json());
 
+app.set("trust proxy", 1); 
+
 app.use(
   // app.use() registers session middleware in express
   session({
@@ -70,8 +72,8 @@ app.use(
     saveUninitialized: false, // Don't store sessions that haven't been modified.
     cookie: {
       httpOnly: true, // JavaScript running in the browser cannot directly read the session cookie.
-      secure: false, // for local HTTP development
-      sameSite: "lax",
+      secure: true, // Sends cookies only over HTTPS
+      sameSite: "none", // Allows cross-site cookie requests
       maxAge: 1000 * 60 * 60 * 24 * 7,
     },
   }),
