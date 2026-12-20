@@ -1,7 +1,8 @@
-import "./Map.module.css";
+import styles from "./Map.module.css";
 import { Button } from "./ui/button";
 import { LocateFixed } from "lucide-react";
 import ProfileCard from "./ProfileCard";
+import L from "leaflet";
 import {
   MapContainer,
   TileLayer,
@@ -15,6 +16,14 @@ import { useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { useGeolocation } from "../hooks/useGeolocation.js";
 import { useUrlPosition } from "../hooks/useUrlPosition.js";
+import { MapPin } from "lucide-react";
+
+const customIcon = L.divIcon({
+  className: styles.myMarker,
+  html: '<span>🏙️</span>',
+  iconSize: [40, 40],
+  iconAnchor: [20, 20],
+});
 
 export default function Map({
   profile,
@@ -90,7 +99,8 @@ export default function Map({
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         {mapPosition && (
-          <Marker position={mapPosition}>
+          <Marker position={mapPosition}
+            icon={customIcon}>
             <Popup>You are here😂.</Popup>
           </Marker>
         )}
@@ -99,6 +109,7 @@ export default function Map({
             <Marker
               position={[city.position.lat, city.position.lng]}
               key={city.id}
+              icon={customIcon}
             >
               <Popup>
                 A pretty CSS3 popup. <br /> Easily customizable.
