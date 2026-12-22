@@ -12,7 +12,6 @@ const argon2 = require("argon2");
 const crypto = require("crypto");
 const { sendVerificationEmail } = require("../services/email.services");
 
-
 // Automatically delete unverified accounts older than 24 hours
 cron.schedule("0 * * * *", async () => {
   try {
@@ -46,34 +45,36 @@ const upload = multer({
 
 /////////////////////////////////////////////////////////////////////
 //this assume your react frontend runs at the given localhost:5173
-app.use(cors({
-    origin: [
-        "http://localhost:5173",
-        "https://memora-seven-beta.vercel.app"
-    ],
-    credentials: true
-}));
+app.use(
+  cors({
+    origin: ["http://localhost:5173", "https://memora-seven-beta.vercel.app"],
+    credentials: true,
+  }),
+);
 
 app.use(express.json());
 
-app.set("trust proxy", 1); 
+app.set("trust proxy", 1);
+
+const isProduction = process.env.NODE_ENV === "production";
+const sessionCookieOptions = {
+  path: "/",
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? "none" : "lax",
+};
 
 app.use(
-  // app.use() registers session middleware in express
   session({
-    // app.use(session({...})) creates session middleware
     store: new RedisStore({
-      // this tells session middleware:
-      client: redisClient, // use redis to store sessions
-      prefix: "memora:sess:", // give their redis keys the prefix memora:sess
+      client: redisClient,
+      prefix: "memora:sess:",
     }),
-    secret: process.env.SESSION_SECRET, // helps sign the session cookie, it does not encrypt session data in redis
-    resave: false, // Don't save a session again if it hasn't changed.
-    saveUninitialized: false, // Don't store sessions that haven't been modified.
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
     cookie: {
-      httpOnly: true, // JavaScript running in the browser cannot directly read the session cookie.
-      secure: true, // Sends cookies only over HTTPS
-      sameSite: "none", // Allows cross-site cookie requests
+      ...sessionCookieOptions,
       maxAge: 1000 * 60 * 60 * 24 * 7,
     },
   }),
@@ -98,7 +99,7 @@ function formatCity(city) {
 
 // get
 
-app.get("/api/auth/me", async (req, res) => {
+app.get("/api/auth/me", requireAuth, async (req, res) => {
   try {
     if (!req.session.userId) {
       return res.status(401).json({
@@ -126,7 +127,7 @@ app.get("/api/auth/me", async (req, res) => {
   }
 });
 
-app.get("/api/profile", async (req, res) => {
+app.get("/api/profile", requireAuth, async (req, res) => {
   try {
     if (!req.session.userId) {
       return res.status(401).json({
@@ -187,62 +188,66 @@ app.get("/api/profile", async (req, res) => {
   }
 });
 
-app.patch("/api/profile/favourite-destination", async (req, res) => {
-  try {
-    if (!req.session.userId) {
-      return res.status(401).json({
-        message: "Not authenticated.",
-      });
-    }
+app.patch(
+  "/api/profile/favourite-destination",
+  requireAuth,
+  async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({
+          message: "Not authenticated.",
+        });
+      }
 
-    const { cityId } = req.body;
+      const { cityId } = req.body;
 
-    if (!Number.isInteger(cityId) || cityId <= 0) {
-      return res.status(400).json({
-        message: "Invalid city ID.",
-      });
-    }
+      if (!Number.isInteger(cityId) || cityId <= 0) {
+        return res.status(400).json({
+          message: "Invalid city ID.",
+        });
+      }
 
-    // Verify that this city belongs to the logged-in user
-    const cityResult = await pool.query(
-      "SELECT city_name, country FROM cities WHERE id = $1 AND user_id = $2",
-      [cityId, req.session.userId],
-    );
+      // Verify that this city belongs to the logged-in user
+      const cityResult = await pool.query(
+        "SELECT city_name, country FROM cities WHERE id = $1 AND user_id = $2",
+        [cityId, req.session.userId],
+      );
 
-    if (cityResult.rows.length === 0) {
-      return res.status(404).json({
-        message: "City not found in your saved destinations.",
-      });
-    }
+      if (cityResult.rows.length === 0) {
+        return res.status(404).json({
+          message: "City not found in your saved destinations.",
+        });
+      }
 
-    const city = cityResult.rows[0];
-    const favouriteDestination = `${city.city_name}, ${city.country}`;
+      const city = cityResult.rows[0];
+      const favouriteDestination = `${city.city_name}, ${city.country}`;
 
-    const updatedProfile = await pool.query(
-      `UPDATE users
+      const updatedProfile = await pool.query(
+        `UPDATE users
    SET favourite_destination = CASE
      WHEN favourite_destination = $1 THEN NULL
      ELSE $1
    END
    WHERE id = $2
    RETURNING favourite_destination`,
-      [favouriteDestination, req.session.userId],
-    );
+        [favouriteDestination, req.session.userId],
+      );
 
-    return res.status(200).json({
-      message: "Favourite destination updated successfully.",
-      favouriteDestination: updatedProfile.rows[0].favourite_destination,
-    });
-  } catch (error) {
-    console.error("Favourite destination update error:", error);
+      return res.status(200).json({
+        message: "Favourite destination updated successfully.",
+        favouriteDestination: updatedProfile.rows[0].favourite_destination,
+      });
+    } catch (error) {
+      console.error("Favourite destination update error:", error);
 
-    return res.status(500).json({
-      message: "Failed to update favourite destination.",
-    });
-  }
-});
+      return res.status(500).json({
+        message: "Failed to update favourite destination.",
+      });
+    }
+  },
+);
 
-app.get("/api/cities", async (req, res) => {
+app.get("/api/cities", requireAuth, async (req, res) => {
   try {
     if (!req.session.userId) {
       return res.status(401).json({
@@ -269,7 +274,7 @@ app.get("/api/cities", async (req, res) => {
   }
 });
 
-app.get("/api/cities/:id", async (req, res) => {
+app.get("/api/cities/:id", requireAuth, async (req, res) => {
   try {
     if (!req.session.userId) {
       return res.status(401).json({
@@ -303,7 +308,7 @@ app.get("/api/cities/:id", async (req, res) => {
     });
   }
 });
-///////////////////// Genuine Email registration and Verification ///////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////// Genuine Email registration and Verification ///////////////////////////////////////////////////////////////////////////////////////////
 
 app.post("/api/auth/register", async (req, res) => {
   let newUserId;
@@ -351,43 +356,38 @@ app.post("/api/auth/register", async (req, res) => {
       [cleanEmail],
     );
 
-    if (
-      existingUser.rows.length > 0 &&
-      existingUser.rows[0].email_verified
-    ) {
+    if (existingUser.rows.length > 0 && existingUser.rows[0].email_verified) {
       return res.status(409).json({
         message: "Email already registered. Please log in.",
       });
     }
 
     // Prevent repeated verification emails during registration.
-if (existingUser.rows.length > 0) {
-  const verificationResult = await pool.query(
-    `SELECT created_at
+    if (existingUser.rows.length > 0) {
+      const verificationResult = await pool.query(
+        `SELECT created_at
      FROM email_verification_codes
      WHERE user_id = $1`,
-    [existingUser.rows[0].id],
-  );
-
-  if (verificationResult.rows.length > 0) {
-    const lastCodeCreatedAt = new Date(
-      verificationResult.rows[0].created_at,
-    );
-
-    const secondsSinceLastCode =
-      (Date.now() - lastCodeCreatedAt.getTime()) / 1000;
-
-    if (secondsSinceLastCode < 60) {
-      const secondsRemaining = Math.ceil(
-        60 - secondsSinceLastCode,
+        [existingUser.rows[0].id],
       );
 
-      return res.status(429).json({
-        message: `Please wait ${secondsRemaining} seconds before requesting another code.`,
-      });
+      if (verificationResult.rows.length > 0) {
+        const lastCodeCreatedAt = new Date(
+          verificationResult.rows[0].created_at,
+        );
+
+        const secondsSinceLastCode =
+          (Date.now() - lastCodeCreatedAt.getTime()) / 1000;
+
+        if (secondsSinceLastCode < 60) {
+          const secondsRemaining = Math.ceil(60 - secondsSinceLastCode);
+
+          return res.status(429).json({
+            message: `Please wait ${secondsRemaining} seconds before requesting another code.`,
+          });
+        }
+      }
     }
-  }
-}
 
     // 3. Hash password
     const hashedPassword = await argon2.hash(password, {
@@ -448,7 +448,6 @@ if (existingUser.rows.length > 0) {
       requiresVerification: true,
       email: cleanEmail,
     });
-
   } catch (error) {
     console.error("Registration error:", error);
 
@@ -476,7 +475,6 @@ if (existingUser.rows.length > 0) {
     });
   }
 });
-
 
 //verifiy email
 
@@ -586,7 +584,6 @@ app.post("/api/auth/verify-email", async (req, res) => {
       message: "Email verified successfully!",
       verified: true,
     });
-
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
 
@@ -595,7 +592,6 @@ app.post("/api/auth/verify-email", async (req, res) => {
     return res.status(500).json({
       message: "Failed to verify email.",
     });
-
   } finally {
     client.release();
   }
@@ -635,10 +631,7 @@ app.post("/api/auth/resend-verification", async (req, res) => {
     const genericMessage =
       "If verification is pending, a new code may be sent.";
 
-    if (
-      result.rows.length === 0 ||
-      result.rows[0].email_verified
-    ) {
+    if (result.rows.length === 0 || result.rows[0].email_verified) {
       await client.query("ROLLBACK");
       return res.status(200).json({
         message: genericMessage,
@@ -655,9 +648,7 @@ app.post("/api/auth/resend-verification", async (req, res) => {
       if (secondsSinceLastCode < 60) {
         await client.query("ROLLBACK");
 
-        const secondsRemaining = Math.ceil(
-          60 - secondsSinceLastCode,
-        );
+        const secondsRemaining = Math.ceil(60 - secondsSinceLastCode);
 
         return res.status(429).json({
           message: `Please wait ${secondsRemaining} seconds before requesting another code.`,
@@ -691,7 +682,6 @@ app.post("/api/auth/resend-verification", async (req, res) => {
     return res.status(200).json({
       message: genericMessage,
     });
-
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
 
@@ -700,12 +690,10 @@ app.post("/api/auth/resend-verification", async (req, res) => {
     return res.status(500).json({
       message: "Could not request a new verification code.",
     });
-
   } finally {
     client.release();
   }
 });
-
 
 app.post("/api/auth/login", async (req, res) => {
   try {
@@ -730,7 +718,15 @@ app.post("/api/auth/login", async (req, res) => {
     }
 
     const fetchEmail = await pool.query(
-      "select id, name, email, password_hash, email_verified from users where users.email = $1",
+      `SELECT
+      id,
+      name,
+      email,
+      password_hash,
+      email_verified,
+      session_version
+   FROM users
+   WHERE email = $1`,
       [cleanEmail],
     );
 
@@ -759,6 +755,9 @@ app.post("/api/auth/login", async (req, res) => {
       });
     }
 
+    console.log("NODE_ENV:", process.env.NODE_ENV);
+    console.log("Session cookie secure:", req.session.cookie.secure);
+
     req.session.regenerate((err) => {
       if (err) {
         return res.status(500).json({
@@ -767,6 +766,7 @@ app.post("/api/auth/login", async (req, res) => {
       }
 
       req.session.userId = existingUser.id;
+      req.session.sessionVersion = existingUser.session_version; // Store the current database session version.
 
       req.session.save((err) => {
         if (err) {
@@ -794,7 +794,7 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
-app.post("/api/auth/logout", (req, res) => {
+app.post("/api/auth/logout", requireAuth, (req, res) => {
   req.session.destroy((err) => {
     // HANDLES REDIS
 
@@ -803,16 +803,59 @@ app.post("/api/auth/logout", (req, res) => {
         message: "Could not log out.",
       });
     }
-    res.clearCookie("connect.sid", {
-      path: "/",
-    }); // TELLS THE BROWSER TO REMOVE ITS COOKIE.
+    res.clearCookie("connect.sid", sessionCookieOptions);
     return res.status(200).json({
       message: "Logout successful!",
     });
   });
 });
 
-app.post("/api/cities", async (req, res) => {
+app.post("/api/auth/logout-all", requireAuth, async (req, res) => {
+  try {
+    // STEP 1: Get the authenticated user's ID from the session.
+    const userId = req.session.userId;
+
+    // STEP 2: Increment the database session version.
+    // This invalidates sessions created with the previous version.
+    const result = await pool.query(
+      `UPDATE users
+       SET session_version = session_version + 1
+       WHERE id = $1`,
+      [userId],
+    );
+
+    // STEP 3: Check whether the user still exists.
+    if (result.rowCount === 0) {
+      return invalidateSession(req, res);
+    }
+
+    // STEP 4: Destroy the current device's Redis session.
+    req.session.destroy((err) => {
+      // Clear the current device's browser cookie.
+      res.clearCookie("connect.sid", sessionCookieOptions);
+
+      if (err) {
+        console.error("Logout-all session cleanup failed:", err);
+
+        return res.status(500).json({
+          message: "All sessions have been invalidated. Please log in again.",
+        });
+      }
+
+      return res.status(200).json({
+        message: "Logged out from all devices successfully.",
+      });
+    });
+  } catch (error) {
+    console.error("Logout from all devices failed:", error);
+
+    return res.status(500).json({
+      message: "Could not log out from all devices.",
+    });
+  }
+});
+
+app.post("/api/cities", requireAuth, async (req, res) => {
   try {
     if (!req.session.userId) {
       return res.status(401).json({
@@ -929,7 +972,7 @@ app.post("/api/cities", async (req, res) => {
 });
 
 // update
-app.patch("/api/cities/:id", async (req, res) => {
+app.patch("/api/cities/:id", requireAuth, async (req, res) => {
   try {
     if (!req.session.userId) {
       return res.status(401).json({
@@ -1012,7 +1055,7 @@ app.patch("/api/cities/:id", async (req, res) => {
 });
 
 //delete
-app.delete("/api/cities/:id", async (req, res) => {
+app.delete("/api/cities/:id", requireAuth, async (req, res) => {
   try {
     if (!req.session.userId) {
       return res.status(401).json({
@@ -1061,14 +1104,55 @@ app.delete("/api/cities/:id", async (req, res) => {
 //The problem is that Multer processes the uploaded file before your authentication check runs.
 // We should authenticate the user first, then allow Multer to process the image.
 
-function requireAuth(req, res, next) {
-  // middleware - check authentication
-  if (!req.session.userId) {
+async function requireAuth(req, res, next) {
+  // STEP 1: Check whether the request has an authenticated session.
+  if (!req.session?.userId) {
     return res.status(401).json({
       message: "Not authenticated.",
     });
   }
-  next();
+
+  try {
+    // STEP 2: Fetch the latest session version from PostgreSQL.
+    const result = await pool.query(
+      `SELECT session_version
+       FROM users
+       WHERE id = $1`,
+      [req.session.userId],
+    );
+
+    // STEP 3: Check whether the user exists and both versions match.
+    if (
+      result.rows.length === 0 ||
+      result.rows[0].session_version !== req.session.sessionVersion
+    ) {
+      return invalidateSession(req, res);
+    }
+
+    // STEP 4: Both versions match. Allow the request to continue.
+    next();
+  } catch (error) {
+    console.error("Authentication check failed:", error);
+
+    return res.status(500).json({
+      message: "Authentication check failed.",
+    });
+  }
+}
+
+// Destroy an invalid or outdated session.
+function invalidateSession(req, res) {
+  req.session.destroy((err) => {
+    if (err) {
+      console.error("Session invalidation failed:", err);
+    }
+
+    res.clearCookie("connect.sid", sessionCookieOptions);
+
+    return res.status(401).json({
+      message: "Session expired. Please log in again.",
+    });
+  });
 }
 
 app.post(

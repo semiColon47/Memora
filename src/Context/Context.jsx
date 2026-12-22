@@ -1,3 +1,4 @@
+// this is citiesContext
 import { createContext, useContext, useEffect, useReducer } from "react";
 import { useAuth } from "./AuthContext";
 import { API_URL } from "../config";
@@ -85,7 +86,7 @@ function reducer(state, action) {
 }
 
 function CitiesProvider({ children }) {
-  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { isAuthenticated, isLoading: isAuthLoading, apiFetch } = useAuth();
   const [
     { cities, isLoading, currentCity, selectedCountry, error, successMessage },
     dispatch,
@@ -104,9 +105,7 @@ function CitiesProvider({ children }) {
       dispatch({ type: "loading" });
 
       try {
-        const response = await fetch(`${API_URL}/cities`, {
-          credentials: "include",
-        });
+        const response = await apiFetch(`${API_URL}/cities`);
 
         const data = await response.json();
 
@@ -123,16 +122,14 @@ function CitiesProvider({ children }) {
     }
 
     getCities();
-  }, [isAuthLoading, isAuthenticated]);
+  }, [isAuthLoading, isAuthenticated, apiFetch]);
 
   async function setCity(id) {
     if (Number(id) === currentCity.id) return;
     dispatch({ type: "clearError" });
     dispatch({ type: "loading" });
     try {
-      const response = await fetch(`${API_URL}/cities/${id}`, {
-        credentials: "include",
-      });
+      const response = await apiFetch(`${API_URL}/cities/${id}`);
       if (!response.ok) {
         throw new Error("failed to load city");
       }
@@ -154,12 +151,11 @@ function CitiesProvider({ children }) {
     dispatch({ type: "clearError" });
     dispatch({ type: "loading" });
     try {
-      const response = await fetch(`${API_URL}/cities/`, {
+      const response = await apiFetch(`${API_URL}/cities/`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
         },
-        credentials: "include",
         body: JSON.stringify(newCity),
       });
       if (!response.ok) {
@@ -181,9 +177,8 @@ function CitiesProvider({ children }) {
     dispatch({ type: "clearError" });
     dispatch({ type: "loading" });
     try {
-      const response = await fetch(`${API_URL}/cities/${id}`, {
+      const response = await apiFetch(`${API_URL}/cities/${id}`, {
         method: "DELETE",
-        credentials: "include",
       });
       if (!response.ok) {
         throw new Error("Failed to delete city");
@@ -204,12 +199,11 @@ function CitiesProvider({ children }) {
     dispatch({ type: "clearError" });
 
     try {
-      const response = await fetch(`${API_URL}/cities/${id}`, {
+      const response = await apiFetch(`${API_URL}/cities/${id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
         },
-        credentials: "include",
         body: JSON.stringify(updatedData),
       });
 

@@ -16,7 +16,7 @@ import { useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { useGeolocation } from "../hooks/useGeolocation.js";
 import { useUrlPosition } from "../hooks/useUrlPosition.js";
-import { MapPin } from "lucide-react";
+// import { MapPin } from "lucide-react";
 
 const customIcon = L.divIcon({
   className: styles.myMarker,
@@ -59,14 +59,21 @@ export default function Map({
     if (!isProfileOpen) return;
 
     function handleOutsideClick(event) {
-      const clickedInsideCard = profileCardRef.current?.contains(event.target);
+  const clickedInsideCard = profileCardRef.current?.contains(event.target);
 
-      const clickedProfileIcon = event.target.closest("[data-profile-trigger]");
+  const clickedProfileIcon = event.target.closest("[data-profile-trigger]");
 
-      if (!clickedInsideCard && !clickedProfileIcon) {
-        onProfileClose();
-      }
-    }
+  // Account & Security is rendered through a portal.
+  const clickedAccountMenu = event.target.closest("[data-account-menu]");
+
+  if (
+    !clickedInsideCard &&
+    !clickedProfileIcon &&
+    !clickedAccountMenu
+  ) {
+    onProfileClose();
+  }
+}
 
     document.addEventListener("pointerdown", handleOutsideClick);
 

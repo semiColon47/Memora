@@ -1,3 +1,4 @@
+
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../Context/AuthContext";
 import SpinnerFullPage from "../components/SpinnerFullPage";
@@ -15,3 +16,4 @@ export default function PublicOnlyRoute({ children }) {
 
   return children;
 }
+
